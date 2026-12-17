@@ -69,20 +69,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         {children}
-
-        {/* Footer */}
-        <div style={{
-          textAlign: "center", marginTop: "24px",
-          fontSize: "12px", color: "var(--text-muted)",
-          fontFamily: "DM Sans, sans-serif",
-        }}>
-          Having trouble?{" "}
-          <a href="mailto:support@hotelos.com" style={{
-            color: "var(--accent-light)", textDecoration: "none", fontWeight: 500,
-          }}>
-            Contact support
-          </a>
-        </div>
       </div>
     </div>
   )
