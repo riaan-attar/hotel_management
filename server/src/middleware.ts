@@ -9,7 +9,7 @@ const ADMIN_PATHS = [
 
 const PUBLIC_PATHS = [
   '/login', '/forgot-password', '/reset-password',
-  '/api/auth/callback', '/api/webhooks/razorpay',
+  '/api/auth/callback', '/api/webhooks/razorpay', '/api/public',
 ]
 
 function isPublicPath(pathname: string): boolean {

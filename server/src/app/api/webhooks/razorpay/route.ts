@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { createClient as createAdminClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
 
 function verifyWebhookSignature(body: string, signature: string): boolean {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET!;
@@ -51,40 +51,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         );
       }
 
-      const supabase = await createAdminClient();
+      const { error } = await (adminClient as any).rpc("record_online_payment", {
+        p_invoice_id: invoiceId,
+        p_amount: payment.amount / 100,
+        p_order_id: payment.order_id,
+        p_payment_id: payment.id,
+      });
 
-      const { error: invoiceError } = await supabase
-        .from("invoices")
-        .update({
-          payment_status: "paid",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", invoiceId);
-
-      if (invoiceError) {
-        console.error("Failed to update invoice:", invoiceError);
-        return NextResponse.json(
-          { error: "Failed to update invoice" },
-          { status: 500 }
-        );
-      }
-
-      const { data: invoice } = await supabase
-        .from("invoices")
-        .select("hotel_id, booking_id")
-        .eq("id", invoiceId)
-        .single();
-
-      if (invoice) {
-        await supabase.from("payments").insert({
-          hotel_id: invoice.hotel_id,
-          invoice_id: invoiceId,
-          amount: payment.amount / 100,
-          payment_mode: "razorpay",
-          razorpay_order_id: payment.order_id,
-          razorpay_payment_id: payment.id,
-          created_at: new Date().toISOString(),
-        });
+      if (error) {
+        console.error("Failed to record payment:", error);
+        return NextResponse.json({ error: "Failed to record payment" }, { status: 500 });
       }
     }
 
