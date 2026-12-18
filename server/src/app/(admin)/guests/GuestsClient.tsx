@@ -94,7 +94,7 @@ export default function GuestsClient() {
 
   async function save() {
     if (!profile?.hotel_id || !modal) return
-    if (!form.full_name.trim()) return toast.error("Full name is required")
+    if (!form.full_name.trim()) return toast.error("Enter the guest's full name")
     if (form.id_proof_number.trim() && !form.id_proof_type) return toast.error("Select an ID proof type")
     const n = (v: string) => v.trim() || null
     const payload = {
@@ -116,7 +116,7 @@ export default function GuestsClient() {
   async function toggleVip(g: any) {
     const next = !g.is_vip
     const { error } = await db.from("guests").update({ is_vip: next }).eq("id", g.id).eq("hotel_id", profile!.hotel_id)
-    if (error) return toast.error("Could not update VIP status (is the latest migration applied?): " + error.message)
+    if (error) return toast.error("Could not update VIP status: " + error.message + ". The latest database migration may not be applied.")
     setGuests((gs) => gs.map((x) => (x.id === g.id ? { ...x, is_vip: next } : x)))
     toast.success(next ? `${g.full_name} marked VIP` : `${g.full_name} is no longer VIP`)
   }
@@ -138,7 +138,7 @@ export default function GuestsClient() {
   return (
     <PageShell
       title="Guests"
-      subtitle={`${guests.length} guest profiles`}
+      subtitle={`${guests.length} guest profiles with contact details and ID proof`}
       actions={canEdit ? <button className="btn btn-primary" onClick={() => openModal()}>{I.plus} Add guest</button> : null}
     >
       <div style={{ display: "grid", gridTemplateColumns: mobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 12, marginBottom: 16 }}>
@@ -156,7 +156,7 @@ export default function GuestsClient() {
         </div>
         <div className="search-wrap">
           {I.search}
-          <input className="search-input" placeholder="Search name, phone, email, city, ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search guests" />
+          <input className="search-input" placeholder="Search name, phone, email, city or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search guests" />
         </div>
       </FilterBar>
 
@@ -168,7 +168,7 @@ export default function GuestsClient() {
         <EmptyState title="Could not load guests" description={loadError} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
       ) : filtered.length === 0 ? (
         <EmptyState icon={I.users} title={guests.length ? "No guests match your search" : "No guests yet"}
-          description={guests.length ? "Try a different name, phone number or filter." : "Guest profiles are created with bookings or added here."}
+          description={guests.length ? "Try a different name, phone number or filter." : "Add a guest here, or create a booking to add one."}
           action={!guests.length && canEdit ? <button className="btn btn-primary" onClick={() => openModal()}>Add guest</button> : undefined} />
       ) : mobile ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

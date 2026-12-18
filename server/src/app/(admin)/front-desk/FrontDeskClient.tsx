@@ -67,9 +67,9 @@ export default function FrontDeskClient() {
       db.from("bookings").select(sel).eq("status", "checked_in").order("check_out_date"),
       db.from("rooms").select("id, room_number, floor, status, price_override, room_type:room_types(name, base_price)").eq("is_active", true).eq("status", "available").order("room_number"),
     ])
-    if (aRes.error) toast.error("Failed to load arrivals: " + aRes.error.message)
-    if (hRes.error) toast.error("Failed to load in-house guests: " + hRes.error.message)
-    if (rRes.error) toast.error("Failed to load rooms: " + rRes.error.message)
+    if (aRes.error) toast.error("Could not load arrivals: " + aRes.error.message)
+    if (hRes.error) toast.error("Could not load in-house guests: " + hRes.error.message)
+    if (rRes.error) toast.error("Could not load rooms: " + rRes.error.message)
     const a = (aRes.data || []) as Row[]
     const h = (hRes.data || []) as Row[]
     setArrivals(a)
@@ -81,7 +81,7 @@ export default function FrontDeskClient() {
     const ids = [...a, ...h].map((b) => b.id)
     if (ids.length) {
       const { data, error } = await db.from("invoices").select("id, booking_id, total_amount, paid_amount, balance_amount").in("booking_id", ids)
-      if (error) toast.error("Failed to load invoices: " + error.message)
+      if (error) toast.error("Could not load invoices: " + error.message)
       const m: Record<string, Inv> = {}
       ;(data || []).forEach((i: Inv) => { m[i.booking_id] = i })
       setInvoices(m)
@@ -175,7 +175,7 @@ export default function FrontDeskClient() {
       setPay(null)
       await load()
     } catch (e: any) {
-      toast.error(e?.message || "Payment failed")
+      toast.error(e?.message || "Payment was not recorded. Try again.")
     } finally { setPaying(false) }
   }
 
@@ -230,7 +230,7 @@ export default function FrontDeskClient() {
             </div>
             <div className="search-wrap" style={{ flex: 1, minWidth: 200 }}>
               <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-              <input className="search-input" placeholder="Search guest, phone, room, booking #" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ minHeight: 40 }} />
+              <input className="search-input" placeholder="Search guest, phone, room or booking number" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} style={{ minHeight: 40 }} />
             </div>
           </div>
 
@@ -239,8 +239,8 @@ export default function FrontDeskClient() {
           ) : visible.length === 0 ? (
             <div className="panel">
               <EmptyState
-                title={q ? "No matches" : tab === "arrivals" ? "No arrivals pending today" : tab === "inhouse" ? "No guests in-house" : "No departures due"}
-                description={q ? "Try a different search term." : "Nothing to action here right now."}
+                title={q ? "No matches" : tab === "arrivals" ? "No arrivals left today" : tab === "inhouse" ? "No guests in-house" : "No departures due"}
+                description={q ? "Try a different search term." : "No guests in this list right now."}
               />
             </div>
           ) : (
@@ -279,7 +279,7 @@ export default function FrontDeskClient() {
                       <div style={{ fontSize: 13, textTransform: "capitalize" }}>{(b.source || "direct").replace("_", " ")}</div>
                     </div>
                     {b.special_requests && (
-                      <div style={{ flex: "1 1 100%", fontSize: 12, color: "var(--text-secondary)", background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "6px 10px" }}>
+                      <div style={{ flex: "1 1 100%", fontSize: 12, color: "var(--text-secondary)", background: "var(--ov-1)", borderRadius: 8, padding: "6px 10px" }}>
                         <strong style={{ color: "var(--text-muted)", fontWeight: 600 }}>Request: </strong>{b.special_requests}
                       </div>
                     )}
@@ -299,7 +299,7 @@ export default function FrontDeskClient() {
 
         <Panel title="Shift handover notes" subtitle="Visible to all front desk staff">
           {notesError ? (
-            <EmptyState title="Notes unavailable" description="Shift notes are not set up yet. They will appear once the latest database update is applied." />
+            <EmptyState title="Notes unavailable" description="Shift notes need the latest database migration. Apply it, then reload this page." />
           ) : (
             <>
               <div className="form-group" style={{ marginBottom: 12 }}>
@@ -312,7 +312,7 @@ export default function FrontDeskClient() {
               ) : (
                 <div style={{ display: "grid", gap: 8, maxHeight: 420, overflowY: "auto" }}>
                   {notes.map((n) => (
-                    <div key={n.id} style={{ border: "1px solid " + (n.is_pinned ? "var(--amber-border)" : "var(--border)"), background: n.is_pinned ? "var(--amber-bg)" : "rgba(255,255,255,0.03)", borderRadius: 10, padding: "10px 12px" }}>
+                    <div key={n.id} style={{ border: "1px solid " + (n.is_pinned ? "var(--amber-border)" : "var(--border)"), background: n.is_pinned ? "var(--amber-bg)" : "var(--ov-1)", borderRadius: 10, padding: "10px 12px" }}>
                       <div style={{ fontSize: 13, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{n.body}</div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
                         <span style={{ flex: 1 }}>{n.author?.full_name || "Staff"} &middot; {new Date(n.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>

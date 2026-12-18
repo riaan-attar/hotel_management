@@ -77,7 +77,7 @@ export default function AnalyticsClient() {
         db.from("bookings").select("check_in_date, check_out_date, status").eq("hotel_id", hid).in("status", ACTIVE).lte("check_in_date", end).gte("check_out_date", start),
       ])
       const err = [pay, exp, rooms, bk].find((r: any) => r.error)
-      if (err) { console.error("Analytics query failed", err.error); toast.error("Failed to load analytics: " + err.error.message) }
+      if (err) { console.error("Analytics query failed", err.error); toast.error("Could not load analytics: " + err.error.message + ". Refresh to try again.") }
 
       const roomCount = (rooms.data ?? []).length
       setTotalRooms(roomCount)
@@ -92,7 +92,7 @@ export default function AnalyticsClient() {
         return { ...d, revenue, expenses, profit: revenue - expenses, occupancy: roomCount ? Math.min(100, Math.round((occ / roomCount) * 100)) : 0 }
       }))
     } catch (e: any) {
-      console.error(e); toast.error("Failed to load analytics")
+      console.error(e); toast.error("Could not load analytics. Check your connection and refresh.")
     } finally { setLoading(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.hotel_id, range])
@@ -111,7 +111,7 @@ export default function AnalyticsClient() {
     return { revenue, expenses, net, avgOcc, margin, best, worst }
   }, [data])
 
-  const axis = { fill: "rgba(240,240,248,0.45)", fontSize: isMobile ? 9 : 11 }
+  const axis = { fill: "var(--text-secondary)", fontSize: isMobile ? 9 : 11 }
   const interval = range === 7 ? 0 : range === 30 ? (isMobile ? 6 : 3) : (isMobile ? 14 : 9)
   const cols = isMobile ? "repeat(2,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))"
 
@@ -127,7 +127,7 @@ export default function AnalyticsClient() {
   )
 
   return (
-    <PageShell title="Analytics" subtitle={`Last ${range} days performance`} actions={actions}>
+    <PageShell title="Analytics" subtitle={`Revenue, expenses, profit and occupancy for the last ${range} days`} actions={actions}>
       {loading ? (
         <div style={{ display: "grid", gap: 14 }} aria-busy="true">
           <div style={{ display: "grid", gridTemplateColumns: cols, gap: 14 }}>
@@ -165,7 +165,7 @@ export default function AnalyticsClient() {
           </div>
 
           {s.revenue === 0 && s.expenses === 0 && s.avgOcc === 0 ? (
-            <Panel><EmptyState title="No activity in this period" description="Record payments, expenses or bookings and trends will appear here." /></Panel>
+            <Panel><EmptyState title="No activity in this period" description="Record a payment, expense or booking to see trends here." /></Panel>
           ) : (
             <>
               <Panel title="Revenue, expenses and profit" subtitle={`Daily, last ${range} days`}>
@@ -177,7 +177,7 @@ export default function AnalyticsClient() {
                 <div style={{ height: isMobile ? 240 : 300 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data} margin={{ top: 5, right: 5, left: isMobile ? -16 : 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--ov-2)" vertical={false} />
                       <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval={interval} />
                       <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={fmtShort} width={isMobile ? 38 : 50} />
                       <Tooltip content={<Tip />} />
@@ -196,7 +196,7 @@ export default function AnalyticsClient() {
                       <defs>
                         <linearGradient id="occGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#a29bfe" stopOpacity={0.35} /><stop offset="100%" stopColor="#a29bfe" stopOpacity={0} /></linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--ov-2)" vertical={false} />
                       <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval={interval} />
                       <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => v + "%"} domain={[0, 100]} width={isMobile ? 34 : 40} />
                       <Tooltip content={<Tip />} />

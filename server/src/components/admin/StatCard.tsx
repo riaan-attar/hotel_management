@@ -34,7 +34,7 @@ export function StatCard({ label, value, icon, accent = "var(--accent)", delta, 
           {sub && <div className="kit-stat-sub">{sub}</div>}
         </div>
         {icon && (
-          <div className="kit-stat-icon" style={{ color: accent, background: "rgba(255,255,255,0.05)" }}>
+          <div className="kit-stat-icon" style={{ color: accent, background: "var(--ov-2)" }}>
             {icon}
           </div>
         )}

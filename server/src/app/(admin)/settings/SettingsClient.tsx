@@ -92,7 +92,7 @@ export default function SettingsClient() {
     if (h.error || s.error) {
       const msg = (h.error || s.error).message
       console.error("Settings load failed", h.error, s.error)
-      setLoadError(msg); toast.error("Failed to load settings: " + msg)
+      setLoadError(msg); toast.error("Could not load settings: " + msg)
     }
     if (h.data) {
       const d = h.data
@@ -152,9 +152,9 @@ export default function SettingsClient() {
 
     setSaving(false); setConfirmOpen(false)
     const err = hotelRes.error || setRes.error
-    if (err) { console.error("Settings save failed", err); toast.error("Failed to save settings: " + err.message); return }
+    if (err) { console.error("Settings save failed", err); toast.error("Could not save settings: " + err.message); return }
     if (!hotelRes.data?.length || !setRes.data?.length) {
-      toast.error("Nothing was saved. You may not have permission to change settings."); return
+      toast.error("Nothing was saved. Your role may not allow changing settings. Ask an admin."); return
     }
     if (!st.id) setSt((p) => ({ ...p, id: setRes.data[0].id }))
     setDirty(false)
@@ -223,7 +223,7 @@ export default function SettingsClient() {
           </Panel>
 
           <Panel title="Automation and integrations">
-            <Toggle id="s-auto" label="Auto check-out" description="Automatically check out in-house guests at the time below." checked={st.auto_checkout_enabled} disabled={readOnly} onChange={(v) => setS("auto_checkout_enabled", v)} />
+            <Toggle id="s-auto" label="Auto check-out" description="Check out in-house guests automatically at the time below." checked={st.auto_checkout_enabled} disabled={readOnly} onChange={(v) => setS("auto_checkout_enabled", v)} />
             {st.auto_checkout_enabled && (
               <div style={{ maxWidth: 220, margin: "4px 0 10px" }}>
                 <Field id="s-autot" label="Auto check-out time"><input id="s-autot" type="time" className="form-input" value={st.auto_checkout_time} disabled={readOnly} onChange={(e) => setS("auto_checkout_time", e.target.value)} /></Field>

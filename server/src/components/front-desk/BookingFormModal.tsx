@@ -80,7 +80,7 @@ export function BookingFormModal({ open, onClose, rooms, defaultRoomId, defaultC
     if (!room) return toast.error("Select a room")
     if (nights < 1) return toast.error("Check-out must be after check-in")
     if (!quick && !guestId) return toast.error("Select a guest or add a new one")
-    if (quick && (!qName.trim() || !qPhone.trim())) return toast.error("Enter guest name and phone")
+    if (quick && (!qName.trim() || !qPhone.trim())) return toast.error("Enter the guest's name and phone number")
     setSaving(true)
     try {
       if (await hasOverlap(db, room.id, checkIn, checkOut)) {

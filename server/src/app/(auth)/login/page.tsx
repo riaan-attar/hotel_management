@@ -106,8 +106,8 @@ export default function LoginPage() {
               autoComplete="email"
               style={{
                 width: "100%", padding: "11px 12px 11px 38px",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(255,255,255,0.1)",
+                background: "var(--ov-2)",
+                border: "1px solid var(--ov-3)",
                 borderRadius: "10px", fontSize: "13px",
                 fontFamily: "DM Sans, sans-serif",
                 color: "var(--text-primary)", outline: "none",
@@ -119,7 +119,7 @@ export default function LoginPage() {
                 e.target.style.boxShadow = "0 0 0 3px rgba(108,92,231,0.1)"
               }}
               onBlur={(e) => {
-                e.target.style.borderColor = "rgba(255,255,255,0.1)"
+                e.target.style.borderColor = "var(--ov-3)"
                 e.target.style.boxShadow = "none"
               }}
             />
@@ -160,8 +160,8 @@ export default function LoginPage() {
               autoComplete="current-password"
               style={{
                 width: "100%", padding: "11px 40px 11px 38px",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(255,255,255,0.1)",
+                background: "var(--ov-2)",
+                border: "1px solid var(--ov-3)",
                 borderRadius: "10px", fontSize: "13px",
                 fontFamily: "DM Sans, sans-serif",
                 color: "var(--text-primary)", outline: "none",
@@ -173,7 +173,7 @@ export default function LoginPage() {
                 e.target.style.boxShadow = "0 0 0 3px rgba(108,92,231,0.1)"
               }}
               onBlur={(e) => {
-                e.target.style.borderColor = "rgba(255,255,255,0.1)"
+                e.target.style.borderColor = "var(--ov-3)"
                 e.target.style.boxShadow = "none"
               }}
             />

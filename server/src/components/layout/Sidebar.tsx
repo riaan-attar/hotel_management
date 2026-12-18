@@ -1,5 +1,6 @@
 "use client"
 
+import { ThemeToggle } from "./ThemeToggle"
 import { useState, useEffect, useMemo, useCallback } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -364,12 +365,12 @@ export function Sidebar() {
             role="dialog" aria-label="All pages"
             style={{
               position: "fixed", bottom: "60px", left: 0, right: 0,
-              background: "#0d0d14", borderTop: "1px solid rgba(255,255,255,0.1)",
+              background: "var(--bg-modal)", borderTop: "1px solid var(--ov-3)",
               borderRadius: "20px 20px 0 0", zIndex: 400, padding: "16px 16px 8px",
               maxHeight: "75vh", overflowY: "auto", animation: "slideUp 200ms ease",
             }}
           >
-            <div style={{ width: "36px", height: "4px", borderRadius: "99px", background: "rgba(255,255,255,0.2)", margin: "0 auto 16px" }} />
+            <div style={{ width: "36px", height: "4px", borderRadius: "99px", background: "var(--ov-4)", margin: "0 auto 16px" }} />
 
             <button
               onClick={() => { setMenuOpen(false); setPaletteOpen(true) }}
@@ -377,8 +378,8 @@ export function Sidebar() {
               style={{
                 display: "flex", alignItems: "center", gap: "10px", width: "100%", minHeight: "44px",
                 padding: "0 14px", marginBottom: "10px", borderRadius: "10px", cursor: "pointer",
-                background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)",
-                color: "rgba(240,240,248,0.5)", fontSize: "13px", fontFamily: "inherit",
+                background: "var(--ov-1)", border: "1px solid var(--ov-3)",
+                color: "var(--text-secondary)", fontSize: "13px", fontFamily: "inherit",
               }}
             >
               <IconSearch /> Search guests, bookings, pages...
@@ -400,8 +401,8 @@ export function Sidebar() {
                         style={{
                           display: "flex", alignItems: "center", gap: "10px", padding: "11px 12px",
                           borderRadius: "10px", textDecoration: "none", minHeight: "44px",
-                          background: active ? "rgba(108,92,231,0.15)" : "rgba(255,255,255,0.04)",
-                          border: "1px solid " + (active ? "rgba(108,92,231,0.3)" : "rgba(255,255,255,0.06)"),
+                          background: active ? "rgba(108,92,231,0.15)" : "var(--ov-1)",
+                          border: "1px solid " + (active ? "rgba(108,92,231,0.3)" : "var(--ov-2)"),
                           color: active ? "var(--accent-light)" : "var(--text-secondary)",
                         }}
                       >
@@ -415,7 +416,7 @@ export function Sidebar() {
               </div>
             ))}
 
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px", marginTop: "8px", background: "rgba(255,255,255,0.03)", borderRadius: "10px", border: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px", marginTop: "8px", background: "var(--ov-1)", borderRadius: "10px", border: "1px solid var(--border)" }}>
               <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "linear-gradient(135deg, #6c5ce7, #a29bfe)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "12px", fontWeight: 700, color: "#fff" }}>
                 {initials(profile?.full_name)}
               </div>
@@ -425,11 +426,12 @@ export function Sidebar() {
               </div>
               <button
                 onClick={handleSignOut} aria-label="Sign out"
-                style={{ display: "flex", alignItems: "center", gap: "6px", minHeight: "44px", padding: "0 12px", borderRadius: "8px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-secondary)", fontSize: "12px", fontFamily: "inherit", cursor: "pointer" }}
+                style={{ display: "flex", alignItems: "center", gap: "6px", minHeight: "44px", padding: "0 12px", borderRadius: "8px", background: "var(--ov-2)", border: "1px solid var(--ov-3)", color: "var(--text-secondary)", fontSize: "12px", fontFamily: "inherit", cursor: "pointer" }}
               >
                 <IconLogout /> Sign out
               </button>
             </div>
+            <div style={{ marginTop: "8px" }}><ThemeToggle /></div>
             <div style={{ height: "8px" }} />
           </div>
         )}
@@ -438,7 +440,7 @@ export function Sidebar() {
           aria-label="Primary"
           style={{
             position: "fixed", bottom: 0, left: 0, right: 0, height: "60px",
-            background: "#0d0d14", borderTop: "1px solid rgba(255,255,255,0.08)",
+            background: "var(--bg-modal)", borderTop: "1px solid var(--ov-3)",
             display: "flex", alignItems: "center", zIndex: 200,
             paddingBottom: "env(safe-area-inset-bottom)",
           }}
@@ -453,7 +455,7 @@ export function Sidebar() {
                 style={{
                   flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
                   gap: "3px", padding: "6px 4px", textDecoration: "none", minHeight: "44px", position: "relative",
-                  color: active ? "var(--accent-light)" : "rgba(240,240,248,0.4)",
+                  color: active ? "var(--accent-light)" : "var(--text-muted)",
                 }}
               >
                 {active && <div style={{ position: "absolute", top: "4px", left: "50%", transform: "translateX(-50%)", width: "18px", height: "2px", background: "var(--accent)", borderRadius: "99px" }} />}
@@ -472,7 +474,7 @@ export function Sidebar() {
             style={{
               flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
               gap: "3px", padding: "6px 4px", background: "none", border: "none", cursor: "pointer", minHeight: "44px",
-              color: menuOpen ? "var(--accent-light)" : "rgba(240,240,248,0.4)",
+              color: menuOpen ? "var(--accent-light)" : "var(--text-muted)",
             }}
           >
             {menuOpen ? <IconClose /> : <IconMenu />}
@@ -496,13 +498,13 @@ export function Sidebar() {
         .sidebar-nav-link {
           display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px;
           border-radius: 8px; margin-bottom: 1px; text-decoration: none;
-          color: rgba(240,240,248,0.55); background: transparent;
+          color: var(--text-secondary); background: transparent;
           transition: color 150ms ease, background 150ms ease;
           position: relative; white-space: nowrap; overflow: hidden;
         }
-        .sidebar-nav-link:hover { color: rgba(240,240,248,0.92); background: rgba(255,255,255,0.05); }
+        .sidebar-nav-link:hover { color: var(--text-primary); background: var(--ov-2); }
         .sidebar-nav-link:focus-visible, .sidebar-btn:focus-visible { outline: 2px solid #a29bfe; outline-offset: -2px; }
-        .sidebar-nav-link.active { color: #a29bfe; background: rgba(108,92,231,0.12); }
+        .sidebar-nav-link.active { color: var(--accent-light); background: rgba(108,92,231,0.12); }
         .sidebar-nav-link.active::before {
           content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2.5px;
           border-radius: 0 2px 2px 0; background: #a29bfe;
@@ -526,33 +528,33 @@ export function Sidebar() {
         }
         .sidebar-nav-link.active .sidebar-glow-ring { opacity: 1; }
         .group-label {
-          font-size: 9.5px; font-weight: 700; color: rgba(240,240,248,0.3); letter-spacing: 0.75px;
+          font-size: 9.5px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.75px;
           text-transform: uppercase; padding: 14px 10px 4px; white-space: nowrap;
         }
-        .sidebar-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+        .sidebar-scroll { scrollbar-width: thin; scrollbar-color: var(--text-muted) transparent; }
         .sidebar-btn { transition: background 150ms ease, color 150ms ease, border-color 150ms ease; }
-        .sidebar-btn:hover { background: rgba(255,255,255,0.08); color: rgba(240,240,248,0.9); }
+        .sidebar-btn:hover { background: var(--ov-3); color: var(--text-primary); }
       `}</style>
 
       <aside
         aria-label="Sidebar"
         style={{
           position: "fixed", top: 0, left: 0, height: "100vh", width: "var(--sidebar-width)",
-          background: "rgba(11,11,18,0.92)", backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-          borderRight: "1px solid rgba(255,255,255,0.065)", zIndex: 100,
+          background: "var(--bg-header)", backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+          borderRight: "1px solid var(--ov-2)", zIndex: 100,
           display: "flex", flexDirection: "column", overflow: "hidden",
         }}
       >
         <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "1px", background: "linear-gradient(90deg, transparent 0%, rgba(108,92,231,0.6) 50%, transparent 100%)" }} />
 
         {/* Logo */}
-        <div style={{ height: "60px", display: "flex", alignItems: "center", padding: "0 16px", borderBottom: "1px solid rgba(255,255,255,0.055)", flexShrink: 0, gap: "10px" }}>
+        <div style={{ height: "60px", display: "flex", alignItems: "center", padding: "0 16px", borderBottom: "1px solid var(--ov-2)", flexShrink: 0, gap: "10px" }}>
           <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "linear-gradient(135deg, #6c5ce7 0%, #a29bfe 100%)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, boxShadow: "0 0 16px rgba(108,92,231,0.45), 0 2px 6px rgba(0,0,0,0.4)" }}>
             <IconLogo />
           </div>
           <div style={{ whiteSpace: "nowrap" }}>
-            <div style={{ fontSize: "15px", fontWeight: 700, color: "#f0f0f8", letterSpacing: "-0.35px", lineHeight: 1.2 }}>HotelOS</div>
-            <div style={{ fontSize: "10.5px", color: "rgba(240,240,248,0.38)", fontWeight: 500 }}>Management System</div>
+            <div style={{ fontSize: "15px", fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.35px", lineHeight: 1.2 }}>HotelOS</div>
+            <div style={{ fontSize: "10.5px", color: "var(--text-muted)", fontWeight: 500 }}>Management System</div>
           </div>
         </div>
 
@@ -564,13 +566,13 @@ export function Sidebar() {
             aria-label="Search (Ctrl K)"
             style={{
               display: "flex", alignItems: "center", gap: "8px", width: "100%", height: "36px", padding: "0 10px",
-              borderRadius: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)",
-              color: "rgba(240,240,248,0.5)", fontSize: "12.5px", fontFamily: "inherit", cursor: "pointer", textAlign: "left",
+              borderRadius: "8px", background: "var(--ov-1)", border: "1px solid var(--ov-3)",
+              color: "var(--text-secondary)", fontSize: "12.5px", fontFamily: "inherit", cursor: "pointer", textAlign: "left",
             }}
           >
             <IconSearch />
             <span style={{ flex: 1 }}>Search...</span>
-            <kbd style={{ fontSize: "10px", color: "rgba(240,240,248,0.4)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "4px", padding: "1px 5px", fontFamily: "var(--font-mono, monospace)" }}>Ctrl K</kbd>
+            <kbd style={{ fontSize: "10px", color: "var(--text-muted)", border: "1px solid var(--ov-4)", borderRadius: "4px", padding: "1px 5px", fontFamily: "var(--font-mono, monospace)" }}>Ctrl K</kbd>
           </button>
         </div>
 
@@ -606,17 +608,18 @@ export function Sidebar() {
         </nav>
 
         {/* User footer */}
-        <div style={{ padding: "10px 12px", borderTop: "1px solid rgba(255,255,255,0.055)", flexShrink: 0, display: "flex", alignItems: "center", gap: "10px" }}>
+        <div style={{ padding: "10px 12px 0", flexShrink: 0 }}><ThemeToggle /></div>
+        <div style={{ padding: "10px 12px", flexShrink: 0, display: "flex", alignItems: "center", gap: "10px" }}>
           <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "linear-gradient(135deg, #6c5ce7 0%, #e17055 100%)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "11px", fontWeight: 700, color: "#fff", boxShadow: "0 0 10px rgba(108,92,231,0.3)" }}>
             {initials(profile?.full_name)}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#f0f0f8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isLoading ? "Loading..." : name}</div>
-            <div style={{ fontSize: "10.5px", color: "rgba(240,240,248,0.4)" }}>{roleLabel}</div>
+            <div style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isLoading ? "Loading..." : name}</div>
+            <div style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>{roleLabel}</div>
           </div>
           <button
             className="sidebar-btn" onClick={handleSignOut} aria-label="Sign out" title="Sign out"
-            style={{ width: "32px", height: "32px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(240,240,248,0.5)", cursor: "pointer", flexShrink: 0 }}
+            style={{ width: "32px", height: "32px", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid var(--ov-3)", color: "var(--text-secondary)", cursor: "pointer", flexShrink: 0 }}
           >
             <IconLogout />
           </button>

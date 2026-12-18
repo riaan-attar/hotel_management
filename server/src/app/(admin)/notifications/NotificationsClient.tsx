@@ -60,7 +60,7 @@ export default function NotificationsClient() {
       .or(`profile_id.eq.${profile.id},profile_id.is.null`)
       .order("created_at", { ascending: false })
       .limit(200)
-    if (error) { console.error(error); toast.error("Failed to load notifications: " + error.message) }
+    if (error) { console.error(error); toast.error("Could not load notifications: " + error.message) }
     setNotifs(data ?? [])
     setLoading(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,7 +104,7 @@ export default function NotificationsClient() {
   )
 
   return (
-    <PageShell title="Notifications" subtitle={unreadCount ? `${unreadCount} unread` : "You're all caught up"} actions={actions}>
+    <PageShell title="Notifications" subtitle={unreadCount ? `${unreadCount} unread` : "No unread notifications"} actions={actions}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}>
         <div className="filter-tabs" role="tablist" aria-label="Read status">
           <button role="tab" aria-selected={filter === "all"} className={"filter-tab" + (filter === "all" ? " active" : "")} onClick={() => setFilter("all")}>All ({notifs.length})</button>
@@ -127,7 +127,7 @@ export default function NotificationsClient() {
           <EmptyState
             icon={<BellIcon />}
             title={filter === "unread" ? "No unread notifications" : "No notifications yet"}
-            description={filter === "unread" ? "Everything has been read." : "Alerts about bookings, payments and operations will show up here."}
+            description={filter === "unread" ? "All notifications have been read." : "Alerts for bookings, payments and daily operations show up here."}
           />
         ) : (
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>

@@ -4,6 +4,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { HotelSettingsProvider } from '@/contexts/HotelSettingsContext'
 import { FeatureFlagsProvider } from '@/contexts/FeatureFlagsContext'
+import { ThemeProvider, THEME_INIT_SCRIPT } from '@/contexts/ThemeContext'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -20,7 +21,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className={inter.className}>
+        <ThemeProvider>
         <AuthProvider>
           <HotelSettingsProvider>
             <FeatureFlagsProvider>
@@ -33,6 +38,7 @@ export default function RootLayout({
             </FeatureFlagsProvider>
           </HotelSettingsProvider>
         </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   )

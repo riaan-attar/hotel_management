@@ -180,7 +180,7 @@ export default function BookingsClient() {
     }
     if (next === "checked_in") {
       const { error: re } = await db.from("rooms").update({ status: "occupied" }).eq("id", b.room_id).eq("hotel_id", profile!.hotel_id)
-      if (re) toast.error("Checked in, but room status not updated: " + re.message)
+      if (re) toast.error("Guest was checked in, but the room status did not change: " + re.message + ". Update the room on the Rooms page.")
     }
     if (next === "checked_out") {
       // room -> cleaning + housekeeping task are handled by a DB trigger (006)
@@ -221,9 +221,9 @@ export default function BookingsClient() {
       db.from("guests").select("id, full_name, phone").eq("hotel_id", hid).order("full_name").limit(1000),
       db.from("rooms").select("id, room_number, floor, status, price_override, room_type:room_types(name, base_price)").eq("hotel_id", hid).eq("is_active", true).order("room_number"),
     ])
-    if (s.error) toast.error("Settings: " + s.error.message)
-    if (g.error) toast.error("Guests: " + g.error.message)
-    if (r.error) toast.error("Rooms: " + r.error.message)
+    if (s.error) toast.error("Could not load settings: " + s.error.message)
+    if (g.error) toast.error("Could not load guests: " + g.error.message)
+    if (r.error) toast.error("Could not load rooms: " + r.error.message)
     setSettings(s.data)
     setGuests(g.data || [])
     setRooms(r.data || [])
@@ -243,7 +243,7 @@ export default function BookingsClient() {
         .lt("check_in_date", form.check_out_date)
         .gt("check_out_date", form.check_in_date)
       if (cancelled) return
-      if (error) { toast.error("Availability check failed: " + error.message); return }
+      if (error) { toast.error("Could not check room availability: " + error.message); return }
       const set = new Set<string>((data || []).map((x: any) => x.room_id))
       setBusyRooms(set)
       setForm((f) => (f.room_id && set.has(f.room_id) ? { ...f, room_id: "" } : f))
@@ -272,8 +272,8 @@ export default function BookingsClient() {
     if (!profile?.hotel_id) return
     if (nights < 1) return toast.error("Check-out must be after check-in")
     if (!form.room_id) return toast.error("Select a room")
-    if (!(rate > 0)) return toast.error("Enter a room rate")
-    if (form.num_adults < 1) return toast.error("At least one adult required")
+    if (!(rate > 0)) return toast.error("Enter a nightly room rate")
+    if (form.num_adults < 1) return toast.error("Enter at least one adult")
     setSaving(true)
     try {
       let guestId = form.guest_id
@@ -328,7 +328,7 @@ export default function BookingsClient() {
   return (
     <PageShell
       title="Bookings"
-      subtitle={`${rows.length} reservations`}
+      subtitle={`${rows.length} reservations with guest, room, dates and status`}
       actions={canCreate ? <button className="btn btn-primary" onClick={openCreate}>{Icon.plus} New booking</button> : null}
     >
       <div style={{ display: "grid", gridTemplateColumns: mobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: 12, marginBottom: 16 }}>
@@ -348,7 +348,7 @@ export default function BookingsClient() {
         </div>
         <div className="search-wrap">
           {Icon.search}
-          <input className="search-input" placeholder="Search booking no, guest, room" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" />
+          <input className="search-input" placeholder="Search booking number, guest or room" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input type="date" className="form-input" style={{ width: 150 }} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
@@ -367,7 +367,7 @@ export default function BookingsClient() {
       ) : filtered.length === 0 ? (
         <EmptyState
           title={rows.length === 0 ? "No bookings yet" : "No bookings match your filters"}
-          description={rows.length === 0 ? "Create your first reservation to get started." : "Try a different status, date range or search term."}
+          description={rows.length === 0 ? "Create a booking with the New booking button." : "Try a different status, date range or search term."}
           icon={Icon.cal}
           action={rows.length === 0 && canCreate ? <button className="btn btn-primary" onClick={openCreate}>New booking</button> : undefined}
         />

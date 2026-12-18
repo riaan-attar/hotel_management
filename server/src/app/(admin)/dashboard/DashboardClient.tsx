@@ -60,6 +60,7 @@ const Ico = ({ d, size = 17 }: { d: string; size?: number }) => (
   </svg>
 )
 const P = {
+  out: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
   money: "M12 2v20M17 6.5H9.5a3 3 0 000 6h5a3 3 0 010 6H6",
   bed: "M3 18V6M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5M7 11h.01",
   chart: "M3 3v18h18M7 15l4-4 3 3 5-6",
@@ -77,35 +78,64 @@ const P = {
 
 /* ───────────────────────── small components ───────────────────────── */
 
-function Skel({ h, w = "100%", r }: { h: number; w?: number | string; r?: number }) {
-  return <div className="skeleton" style={{ height: h, width: w, borderRadius: r }} />
+const CSS = `
+.dash-grid{display:grid;gap:16px}
+.dash-kpi{grid-template-columns:repeat(6,minmax(0,1fr))}
+.dash-2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.dash-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dash-mv{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:1280px){.dash-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}.dash-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.dash-2,.dash-mv{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.dash-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-3{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:420px){.dash-kpi{grid-template-columns:minmax(0,1fr)}}
+.dash-row{display:flex;align-items:center;gap:12px;padding:8px 16px;min-height:48px;border-bottom:1px solid var(--border);text-decoration:none;color:inherit}
+.dash-row:last-child{border-bottom:none}
+a.dash-row:hover{background:var(--bg-hover)}
+a.dash-row:focus-visible,.dash-seg button:focus-visible,.dash-qa:focus-visible{outline:2px solid var(--accent-light);outline-offset:-2px}
+.dash-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border);background:var(--ov-1);border-radius:8px}
+.dash-seg button{border:none;background:transparent;color:var(--text-secondary);font:500 12px "DM Sans",sans-serif;padding:6px 12px;min-height:32px;border-radius:6px;cursor:pointer}
+.dash-seg button:hover{color:var(--text-primary)}
+.dash-seg button[aria-pressed="true"]{background:var(--bg-elevated);color:var(--text-primary);box-shadow:var(--shadow-card)}
+.dash-h{padding:8px 16px;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);background:var(--ov-1);border-bottom:1px solid var(--border)}
+.dash-t{font-size:13px;font-weight:500;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-s{font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-qa{justify-content:flex-start;min-height:44px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dash-spin{animation:none!important}}
+`
+
+function Skel({ h }: { h: number }) {
+  return <div className="skeleton" style={{ height: h, borderRadius: "var(--radius-lg)" }} />
 }
 
 function DashSkeleton() {
   return (
-    <div style={{ display: "grid", gap: 14 }} aria-busy="true" aria-label="Loading dashboard">
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
-        {Array.from({ length: 6 }).map((_, i) => <Skel key={i} h={104} r={12} />)}
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 14 }}>
-        <Skel h={260} r={12} /><Skel h={260} r={12} /><Skel h={260} r={12} />
-      </div>
+    <div className="dash-grid" aria-busy="true" aria-label="Loading dashboard">
+      <div className="dash-grid dash-kpi">{Array.from({ length: 6 }).map((_, i) => <Skel key={i} h={112} />)}</div>
+      <div className="dash-grid dash-2"><Skel h={340} /><Skel h={340} /></div>
+      <div className="dash-grid dash-3"><Skel h={260} /><Skel h={260} /><Skel h={260} /></div>
     </div>
   )
 }
 
 function Row({ children, href }: { children: ReactNode; href?: string }) {
-  const style = {
-    display: "flex", alignItems: "center", gap: 10, padding: "10px 18px", minHeight: 44,
-    borderBottom: "1px solid var(--border)", textDecoration: "none", color: "inherit",
-  } as const
-  return href ? <Link href={href} className="dash-row" style={style}>{children}</Link> : <div style={style}>{children}</div>
+  return href ? <Link href={href} className="dash-row">{children}</Link> : <div className="dash-row">{children}</div>
 }
 
-function Mini({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
+function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; label: string }[]; label: string }) {
   return (
-    <div style={{ flex: 1, minWidth: 90, padding: "12px 14px", background: "var(--bg-elevated)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)" }}>
-      <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--text-muted)" }}>{label}</div>
+    <div className="dash-seg" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.v} type="button" aria-pressed={value === o.v} onClick={() => onChange(o.v)}>{o.label}</button>
+      ))}
+    </div>
+  )
+}
+
+function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
+  return (
+    <div style={{ padding: "12px 16px", minWidth: 0 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.6, textTransform: "uppercase", color: "var(--text-muted)" }}>{label}</div>
       <div className="mono" style={{ fontSize: 22, fontWeight: 600, marginTop: 4, color: tone || "var(--text-primary)" }}>{value}</div>
     </div>
   )
@@ -114,18 +144,36 @@ function Mini({ label, value, tone }: { label: string; value: ReactNode; tone?: 
 function ChartTip({ active, payload, label, money = true, suffix = "" }: any) {
   if (!active || !payload?.length) return null
   return (
-    <div style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-hover)", borderRadius: 10, padding: "10px 14px", boxShadow: "var(--shadow-card)" }}>
-      <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, marginBottom: 6 }}>{label}</div>
+    <div style={{ background: "var(--bg-modal)", border: "1px solid var(--border)", borderRadius: 8, padding: "8px 12px", boxShadow: "var(--shadow-card)" }}>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 600, marginBottom: 4 }}>{label}</div>
       {payload.map((p: any) => (
-        <div key={p.dataKey} style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: 12, marginBottom: 2 }}>
-          <span style={{ color: "var(--text-secondary)" }}>
-            <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: p.color || p.fill, marginRight: 6 }} />
+        <div key={p.dataKey} style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: 12, marginTop: 2 }}>
+          <span style={{ color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 2, background: p.stroke || p.color || p.fill }} />
             {p.name}
           </span>
-          <span className="mono" style={{ fontWeight: 600 }}>{money ? fmt(p.value) : p.value + suffix}</span>
+          <span className="mono" style={{ fontWeight: 600, color: "var(--text-primary)" }}>{money ? fmt(p.value) : p.value + suffix}</span>
         </div>
       ))}
     </div>
+  )
+}
+
+const axis = { fill: "var(--text-muted)", fontSize: 11 }
+
+function GuestRow({ b, tone, tag, vip }: { b: any; tone: PillTone; tag: string; vip?: boolean }) {
+  return (
+    <Row href="/bookings">
+      <div style={{ width: 84, flexShrink: 0 }}><StatusPill tone={tone}>{tag}</StatusPill></div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}>
+          <span className="dash-t">{b.guest?.full_name ?? "Guest"}</span>
+          {vip && <StatusPill tone="purple">VIP</StatusPill>}
+        </div>
+        <div className="dash-s">{b.booking_number}</div>
+      </div>
+      <span className="mono" style={{ fontSize: 12, color: "var(--text-secondary)", flexShrink: 0 }}>Room {b.room?.room_number ?? "-"}</span>
+    </Row>
   )
 }
 
@@ -140,9 +188,11 @@ export default function DashboardClient() {
   const [error, setError] = useState<string | null>(null)
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [isMobile, setIsMobile] = useState(false)
+  const [metric, setMetric] = useState<"revenue" | "occupancy">("revenue")
+  const [range, setRange] = useState<"7" | "30">("30")
 
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768)
+    const check = () => setIsMobile(window.innerWidth < 640)
     check()
     window.addEventListener("resize", check)
     return () => window.removeEventListener("resize", check)
@@ -222,7 +272,6 @@ export default function DashboardClient() {
     return () => clearInterval(t)
   }, [load])
 
-  /* ── derived ── */
   const m = useMemo(() => {
     if (!data) return null
     const now = new Date()
@@ -272,220 +321,226 @@ export default function DashboardClient() {
     return { totalRooms, occupied, occPct, occDelta: occYestPct > 0 ? occPct - occYestPct : null, revToday, revDelta: pct(revToday, revYest), adr, revpar, soldCount: sold.length, arrivals, departures, inHouse, checkedInToday, forecast, trend, rev30, exp30, statusCounts }
   }, [data])
 
-  const first = (profile?.full_name || "").split(" ")[0]
-  const hr = new Date().getHours()
-  const greeting = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"
   const dateLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
 
   const actions = (
     <>
       {updatedAt && !isMobile && (
-        <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+        <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
           Updated {updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
         </span>
       )}
-      <button className="btn btn-secondary btn-sm" onClick={() => load(true)} disabled={refreshing || loading} aria-label="Refresh dashboard">
-        <span style={{ display: "inline-flex", animation: refreshing ? "spin 0.8s linear infinite" : undefined }}><Ico d={P.refresh} size={14} /></span>
+      <button className="btn btn-secondary btn-sm" onClick={() => load(true)} disabled={refreshing || loading} aria-label="Refresh dashboard" style={{ minHeight: 32 }}>
+        <span className="dash-spin" style={{ display: "inline-flex", animation: refreshing ? "spin 0.8s linear infinite" : undefined }}><Ico d={P.refresh} size={14} /></span>
         {!isMobile && "Refresh"}
       </button>
-      <Link href="/bookings" className="btn btn-primary btn-sm"><Ico d={P.plus} size={14} />{isMobile ? "Booking" : "New booking"}</Link>
+      <Link href="/bookings" className="btn btn-primary btn-sm" style={{ minHeight: 32 }}><Ico d={P.plus} size={14} />{isMobile ? "Booking" : "New booking"}</Link>
     </>
   )
 
-  const cols = (min: number) => `repeat(auto-fit,minmax(min(${min}px,100%),1fr))`
+  const chartData: any[] = m ? (metric === "occupancy" ? m.forecast : range === "7" ? m.trend.slice(-7) : m.trend) : []
+  const sliceRev = m ? chartData.reduce((s: number, t: any) => s + (t.revenue ?? 0), 0) : 0
+  const sliceExp = m ? chartData.reduce((s: number, t: any) => s + (t.expenses ?? 0), 0) : 0
+  const hasChartData = metric === "occupancy" ? (m?.forecast.some((f) => f.occupancy > 0) ?? false) : sliceRev > 0 || sliceExp > 0
 
   return (
-    <PageShell title={`${greeting}${first ? ", " + first : ""}`} subtitle={dateLabel} actions={actions}>
-      <style>{`.dash-row:hover{background:var(--bg-hover)} .dash-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px} @keyframes spin{to{transform:rotate(360deg)}}`}</style>
+    <PageShell title="Dashboard" subtitle={dateLabel} actions={actions}>
+      <style>{CSS}</style>
       {error && (
-        <div role="alert" style={{ marginBottom: 14, padding: "10px 14px", borderRadius: "var(--radius-sm)", background: "var(--red-bg)", border: "1px solid var(--red-border)", color: "var(--red)", fontSize: 13 }}>
-          Some data could not be loaded: {error}
+        <div role="alert" style={{ marginBottom: 16, padding: "10px 14px", borderRadius: "var(--radius-sm)", background: "var(--red-bg)", border: "1px solid var(--red-border)", color: "var(--red)", fontSize: 13 }}>
+          Some figures could not be loaded: {error}
         </div>
       )}
       {loading || !data || !m ? <DashSkeleton /> : (
-        <div style={{ display: "grid", gap: 14 }}>
+        <div className="dash-grid">
           {/* KPI row */}
-          <div style={{ display: "grid", gridTemplateColumns: cols(190), gap: 14 }}>
-            <StatCard label="Today's revenue" value={fmt(m.revToday)} icon={<Ico d={P.money} />} accent="var(--green)" delta={m.revDelta} />
+          <div className="dash-grid dash-kpi">
             <StatCard label="Occupancy" value={`${m.occPct}%`} icon={<Ico d={P.bed} />} accent="var(--accent)" delta={m.occDelta} sub={`${m.occupied} of ${m.totalRooms} rooms`} />
             <StatCard label="ADR" value={fmt(m.adr)} icon={<Ico d={P.chart} />} accent="var(--blue)" delta={null} sub={`${m.soldCount} room night${m.soldCount === 1 ? "" : "s"} sold`} />
-            <StatCard label="RevPAR" value={fmt(m.revpar)} icon={<Ico d={P.chart} />} accent="var(--purple)" delta={null} sub="Room revenue per available room" />
-            <StatCard label="Check-ins today" value={m.checkedInToday} icon={<Ico d={P.login} />} accent="var(--blue)" delta={null} sub={`${m.arrivals.length} still expected`} />
-            <StatCard label="Pending bookings" value={data.pendingCount} icon={<Ico d={P.clock} />} accent="var(--amber)" delta={null} sub="Awaiting confirmation" />
-            <StatCard label="Outstanding dues" value={fmt(data.outstanding)} icon={<Ico d={P.due} />} accent="var(--red)" delta={null} sub={`${data.invoices.length} open invoice${data.invoices.length === 1 ? "" : "s"}`} />
+            <StatCard label="RevPAR" value={fmt(m.revpar)} icon={<Ico d={P.chart} />} accent="var(--accent-light)" delta={null} sub="Room revenue per room" />
+            <StatCard label="Revenue today" value={fmt(m.revToday)} icon={<Ico d={P.money} />} accent="var(--green)" delta={m.revDelta} />
+            <StatCard label="Arrivals" value={m.arrivals.length + m.checkedInToday} icon={<Ico d={P.login} />} accent="var(--blue)" delta={null} sub={`${m.checkedInToday} checked in, ${m.arrivals.length} to come`} />
+            <StatCard label="Departures" value={m.departures.length} icon={<Ico d={P.out} />} accent="var(--amber)" delta={null} sub={m.departures.length ? "Still in house, due out today" : "None due out today"} />
           </div>
 
-          {/* Row 2: movement (wide) + forecast */}
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0,1.5fr) minmax(0,1fr)", gap: 14 }}>
-            <Panel title="Today's movement" subtitle="Arrivals and departures" padded={false}
-              action={<Link href="/bookings" className="btn btn-ghost btn-sm">All bookings</Link>}>
-              <div style={{ display: "flex", gap: 10, padding: "14px 18px", flexWrap: "wrap" }}>
-                <Mini label="Arrivals" value={m.arrivals.length} tone="var(--blue)" />
-                <Mini label="Departures" value={m.departures.length} tone="var(--amber)" />
-                <Mini label="In-house" value={m.inHouse} tone="var(--green)" />
-              </div>
-              {m.arrivals.length === 0 && m.departures.length === 0 ? (
-                <EmptyState title="No movement scheduled" description="No arrivals or departures are expected today." />
+          {/* Chart + room status */}
+          <div className="dash-grid dash-2">
+            <Panel
+              title={metric === "revenue" ? "Revenue and expenses" : "Occupancy forecast"}
+              subtitle={metric === "revenue" ? `Last ${range} days, net ${fmt(sliceRev - sliceExp)}` : "Next 7 days, from pending, confirmed and in-house bookings"}
+              action={
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  <Seg label="Chart metric" value={metric} onChange={setMetric} options={[{ v: "revenue", label: "Revenue" }, { v: "occupancy", label: "Occupancy" }]} />
+                  {metric === "revenue" && <Seg label="Date range" value={range} onChange={setRange} options={[{ v: "7", label: "7 days" }, { v: "30", label: "30 days" }]} />}
+                </div>
+              }>
+              {!hasChartData ? (
+                <EmptyState
+                  title={metric === "revenue" ? "No payments or expenses in this range" : "No upcoming stays on the books"}
+                  description={metric === "revenue" ? "Recorded payments and expenses will plot here." : "The forecast fills in as bookings are created."}
+                />
               ) : (
-                <div style={{ borderTop: "1px solid var(--border)", maxHeight: 300, overflowY: "auto" }}>
-                  {m.arrivals.map((b) => (
-                    <Row key={"a" + b.id} href="/bookings">
-                      <StatusPill tone="blue">Arrival</StatusPill>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 500, display: "flex", gap: 6, alignItems: "center" }}>
-                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.guest?.full_name ?? "Guest"}</span>
-                          {data.vipIds.has(b.guest_id) && <StatusPill tone="purple">VIP</StatusPill>}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{b.booking_number}</div>
-                      </div>
-                      <span className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>Room {b.room?.room_number ?? "-"}</span>
-                    </Row>
-                  ))}
-                  {m.departures.map((b) => (
-                    <Row key={"d" + b.id} href="/bookings">
-                      <StatusPill tone="amber">Departure</StatusPill>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.guest?.full_name ?? "Guest"}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{b.booking_number}</div>
-                      </div>
-                      <span className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>Room {b.room?.room_number ?? "-"}</span>
-                    </Row>
-                  ))}
+                <div style={{ height: 260, minWidth: 0 }}>
+                  <ResponsiveContainer width="100%" height={260} minWidth={0}>
+                    {metric === "revenue" ? (
+                      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--green)" stopOpacity={0.28} /><stop offset="100%" stopColor="var(--green)" stopOpacity={0} /></linearGradient>
+                          <linearGradient id="gExp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--red)" stopOpacity={0.2} /><stop offset="100%" stopColor="var(--red)" stopOpacity={0} /></linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                        <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval={range === "7" ? (isMobile ? 1 : 0) : isMobile ? 9 : 4} />
+                        <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={fmtShort} width={48} />
+                        <Tooltip content={<ChartTip />} cursor={{ stroke: "var(--border)" }} />
+                        <Area type="monotone" isAnimationActive={false} dataKey="revenue" name="Revenue" stroke="var(--green)" strokeWidth={2} fill="url(#gRev)" />
+                        <Area type="monotone" isAnimationActive={false} dataKey="expenses" name="Expenses" stroke="var(--red)" strokeWidth={2} fill="url(#gExp)" />
+                      </AreaChart>
+                    ) : (
+                      <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                        <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} interval={0} />
+                        <YAxis domain={[0, 100]} tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => v + "%"} width={40} />
+                        <Tooltip content={<ChartTip money={false} suffix="%" />} cursor={{ fill: "var(--ov-2)" }} />
+                        <Bar isAnimationActive={false} dataKey="occupancy" name="Occupancy" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    )}
+                  </ResponsiveContainer>
+                </div>
+              )}
+              {hasChartData && metric === "revenue" && (
+                <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 12, color: "var(--text-secondary)" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 3, borderRadius: 2, background: "var(--green)" }} />Revenue {fmt(sliceRev)}</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 3, borderRadius: 2, background: "var(--red)" }} />Expenses {fmt(sliceExp)}</span>
                 </div>
               )}
             </Panel>
 
-            <Panel title="7-day occupancy forecast" subtitle="Based on pending, confirmed and in-house bookings">
-              <div style={{ height: 220 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={m.forecast} margin={{ top: 5, right: 4, left: -22, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: "rgba(240,240,248,0.45)", fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
-                    <YAxis domain={[0, 100]} tick={{ fill: "rgba(240,240,248,0.45)", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => v + "%"} />
-                    <Tooltip content={<ChartTip money={false} suffix="%" />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
-                    <Bar dataKey="occupancy" name="Occupancy" fill="#a29bfe" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Panel>
-          </div>
-
-          {/* Row 3: revenue vs expenses (wide) + room map */}
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0,1.5fr) minmax(0,1fr)", gap: 14 }}>
-            <Panel title="Revenue vs expenses" subtitle="Last 30 days"
-              action={
-                <div style={{ textAlign: "right" }}>
-                  <div className="mono" style={{ fontSize: 13, fontWeight: 600, color: m.rev30 - m.exp30 >= 0 ? "var(--green)" : "var(--red)" }}>{fmt(m.rev30 - m.exp30)}</div>
-                  <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>net</div>
-                </div>
-              }>
-              <div style={{ height: 240 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={m.trend} margin={{ top: 5, right: 4, left: isMobile ? -16 : 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#00b894" stopOpacity={0.3} /><stop offset="100%" stopColor="#00b894" stopOpacity={0} /></linearGradient>
-                      <linearGradient id="gExp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e17055" stopOpacity={0.25} /><stop offset="100%" stopColor="#e17055" stopOpacity={0} /></linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: "rgba(240,240,248,0.45)", fontSize: 10 }} axisLine={false} tickLine={false} interval={isMobile ? 9 : 4} />
-                    <YAxis tick={{ fill: "rgba(240,240,248,0.45)", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={fmtShort} width={44} />
-                    <Tooltip content={<ChartTip />} />
-                    <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#00b894" strokeWidth={2} fill="url(#gRev)" />
-                    <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#e17055" strokeWidth={2} fill="url(#gExp)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </Panel>
-
-            <Panel title="Room status" subtitle={`${m.totalRooms} active rooms`}
+            <Panel title="Room status" subtitle={`${m.totalRooms} active room${m.totalRooms === 1 ? "" : "s"}`}
               action={<Link href="/rooms" className="btn btn-ghost btn-sm">Manage</Link>}>
               {data.rooms.length === 0 ? (
                 <EmptyState title="No rooms yet" description="Add rooms to see their live status here." action={<Link href="/rooms" className="btn btn-primary btn-sm">Add rooms</Link>} />
               ) : (
                 <>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(46px,1fr))", gap: 6 }}>
+                  <div role="img" aria-label="Room status split" style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: "var(--ov-2)", gap: 2 }}>
+                    {m.statusCounts.filter((s) => s.n > 0).map((s) => <div key={s.key} style={{ flex: s.n, background: s.color }} />)}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", marginTop: 16 }}>
+                    {m.statusCounts.map((s) => (
+                      <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-secondary)" }}>
+                        <span style={{ width: 8, height: 8, borderRadius: 2, background: s.color, flexShrink: 0 }} />
+                        <span style={{ flex: 1 }}>{s.label}</span>
+                        <b className="mono" style={{ color: "var(--text-primary)" }}>{s.n}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(48px,1fr))", gap: 8, marginTop: 16 }}>
                     {data.rooms.map((r) => {
                       const s = ROOM_STATUS.find((x) => x.key === r.status) ?? ROOM_STATUS[4]
                       return (
-                        <div key={r.id} title={`Room ${r.room_number}: ${s.label}`}
-                          style={{ height: 40, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, fontSize: 12, fontWeight: 600, fontFamily: '"DM Mono",monospace', color: s.color, border: `1px solid ${s.color}`, background: "rgba(255,255,255,0.03)" }}>
+                        <div key={r.id} title={`Room ${r.room_number}: ${s.label}`} aria-label={`Room ${r.room_number}, ${s.label}`}
+                          className="mono"
+                          style={{ height: 32, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, fontSize: 12, fontWeight: 600, color: s.color, border: `1px solid ${s.color}`, background: "var(--ov-1)" }}>
                           {r.room_number}
                         </div>
                       )
                     })}
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 14 }}>
-                    {m.statusCounts.map((s) => (
-                      <span key={s.key} style={{ fontSize: 11.5, color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ width: 9, height: 9, borderRadius: 3, border: `2px solid ${s.color}` }} />
-                        {s.label} <b className="mono" style={{ color: "var(--text-primary)" }}>{s.n}</b>
-                      </span>
-                    ))}
                   </div>
                 </>
               )}
             </Panel>
           </div>
 
-          {/* Row 4: housekeeping / maintenance / dues / staff */}
-          <div style={{ display: "grid", gridTemplateColumns: cols(300), gap: 14 }}>
-            {(data.hk !== null || data.maint !== null) && (
-              <Panel title="Operations" subtitle="Housekeeping and maintenance" padded={false}>
-                <div style={{ display: "flex", gap: 10, padding: "14px 18px", flexWrap: "wrap" }}>
-                  <Mini label="Awaiting clean" value={data.rooms.filter((r) => r.status === "cleaning").length} tone="var(--amber)" />
-                  {data.hk !== null && <>
-                    <Mini label="HK pending" value={data.hk.filter((t) => t.status === "pending").length} />
-                    <Mini label="In progress" value={data.hk.filter((t) => t.status === "in_progress").length} tone="var(--blue)" />
-                  </>}
+          {/* Arrivals + departures */}
+          <div className="dash-grid dash-mv">
+            <Panel title="Today's arrivals" subtitle={`${m.arrivals.length} expected, ${m.checkedInToday} already in`} padded={false}
+              action={<Link href="/bookings" className="btn btn-ghost btn-sm">Bookings</Link>}>
+              {m.arrivals.length === 0 ? (
+                <EmptyState title="No arrivals to come" description={m.checkedInToday ? "Everyone expected today has checked in." : "Nobody is booked to arrive today."} />
+              ) : (
+                <div style={{ maxHeight: 320, overflowY: "auto" }}>
+                  {m.arrivals.map((b) => <GuestRow key={b.id} b={b} tone="blue" tag="Arriving" vip={data.vipIds.has(b.guest_id)} />)}
                 </div>
-                {data.maint !== null && (
-                  <div style={{ borderTop: "1px solid var(--border)" }}>
-                    <div style={{ padding: "10px 18px 4px", fontSize: 11, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5 }}>
-                      Open maintenance ({data.maint.length})
-                    </div>
-                    {data.maint.length === 0 ? (
-                      <div style={{ padding: "8px 18px 16px", fontSize: 13, color: "var(--text-muted)" }}>No open requests.</div>
-                    ) : data.maint.slice(0, 4).map((t) => (
-                      <Row key={t.id} href="/maintenance">
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
-                          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{t.room?.room_number ? "Room " + t.room.room_number : "General"}</div>
-                        </div>
-                        <StatusPill tone={(t.priority === "urgent" ? "red" : t.priority === "high" ? "amber" : "gray") as PillTone}>{t.priority}</StatusPill>
-                      </Row>
-                    ))}
-                  </div>
-                )}
-              </Panel>
-            )}
+              )}
+            </Panel>
+            <Panel title="Today's departures" subtitle={`${m.departures.length} due out, ${m.inHouse} in house`} padded={false}
+              action={<Link href="/billing" className="btn btn-ghost btn-sm">Billing</Link>}>
+              {m.departures.length === 0 ? (
+                <EmptyState title="No departures due" description="No in-house guest is due to check out today." />
+              ) : (
+                <div style={{ maxHeight: 320, overflowY: "auto" }}>
+                  {m.departures.map((b) => <GuestRow key={b.id} b={b} tone="amber" tag="Due out" />)}
+                </div>
+              )}
+            </Panel>
+          </div>
 
-            <Panel title="Outstanding invoices" subtitle="Largest balances first" padded={false}
+          {/* Operations */}
+          <div className="dash-grid dash-3">
+            <Panel title="Housekeeping" subtitle="Cleaning tasks" padded={false}
+              action={<Link href="/housekeeping" className="btn btn-ghost btn-sm">Open</Link>}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", borderBottom: data.hk === null ? "none" : "1px solid var(--border)" }}>
+                <Stat label="Dirty rooms" value={data.rooms.filter((r) => r.status === "cleaning").length} tone="var(--amber)" />
+                <Stat label="Pending" value={data.hk ? data.hk.filter((t) => t.status === "pending").length : "-"} />
+                <Stat label="Working" value={data.hk ? data.hk.filter((t) => t.status === "in_progress").length : "-"} tone="var(--blue)" />
+              </div>
+              {data.hk === null ? (
+                <div style={{ padding: "0 16px 16px", fontSize: 13, color: "var(--text-muted)" }}>Task data is not available yet. Room counts above still reflect live status.</div>
+              ) : data.hk.length === 0 ? (
+                <div style={{ padding: "16px", fontSize: 13, color: "var(--text-muted)" }}>No open cleaning tasks.</div>
+              ) : data.hk.slice(0, 4).map((t) => (
+                <Row key={t.id} href="/housekeeping">
+                  <div style={{ flex: 1, minWidth: 0 }}><div className="dash-t">Room {t.room?.room_number ?? "-"}</div></div>
+                  <StatusPill tone={t.status === "in_progress" ? "blue" : "gray"}>{t.status === "in_progress" ? "In progress" : "Pending"}</StatusPill>
+                </Row>
+              ))}
+            </Panel>
+
+            <Panel title="Open maintenance" subtitle={data.maint ? `${data.maint.length} open request${data.maint.length === 1 ? "" : "s"}` : "Requests"} padded={false}
+              action={<Link href="/maintenance" className="btn btn-ghost btn-sm">Open</Link>}>
+              {data.maint === null ? (
+                <EmptyState title="Maintenance data unavailable" description="Requests could not be read for this property." />
+              ) : data.maint.length === 0 ? (
+                <EmptyState title="Nothing open" description="No maintenance requests need attention." />
+              ) : data.maint.slice(0, 5).map((t) => (
+                <Row key={t.id} href="/maintenance">
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="dash-t">{t.title}</div>
+                    <div className="dash-s">{t.room?.room_number ? "Room " + t.room.room_number : "General"}</div>
+                  </div>
+                  <StatusPill tone={(t.priority === "urgent" ? "red" : t.priority === "high" ? "amber" : "gray") as PillTone}>{t.priority}</StatusPill>
+                </Row>
+              ))}
+            </Panel>
+
+            <Panel title="Unpaid invoices" subtitle={`${fmt(data.outstanding)} across ${data.invoices.length}`} padded={false}
               action={<Link href="/billing" className="btn btn-ghost btn-sm">Billing</Link>}>
               {data.invoices.length === 0 ? (
-                <EmptyState title="All settled" description="There are no unpaid invoices." />
-              ) : data.invoices.slice(0, 6).map((i) => (
+                <EmptyState title="Nothing owed" description="Every invoice is paid." />
+              ) : data.invoices.slice(0, 5).map((i) => (
                 <Row key={i.id} href={`/billing/${i.id}`}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.guest?.full_name ?? "Guest"}</div>
-                    <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{i.invoice_number}</div>
+                    <div className="dash-t">{i.guest?.full_name ?? "Guest"}</div>
+                    <div className="dash-s">{i.invoice_number}</div>
                   </div>
                   <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: "var(--red)" }}>{fmt(Number(i.balance_amount))}</span>
                 </Row>
               ))}
             </Panel>
+          </div>
 
+          <div className="dash-grid dash-3">
             <Panel title="Staff on duty" subtitle="Marked present today" padded={false}
               action={<Link href="/attendance" className="btn btn-ghost btn-sm">Attendance</Link>}>
               {data.attendance.length === 0 ? (
-                <EmptyState title="Nobody marked present" description="Attendance for today has not been recorded." />
-              ) : data.attendance.slice(0, 7).map((a) => (
+                <EmptyState title="No one marked present" description="Today's attendance has not been recorded." />
+              ) : data.attendance.slice(0, 5).map((a) => (
                 <Row key={a.id}>
-                  <div className="avatar avatar-sm">{(a.staff?.full_name || "?").charAt(0).toUpperCase()}</div>
+                  <div className="avatar avatar-sm" style={{ background: "var(--ov-2)", color: "var(--text-secondary)" }}>{(a.staff?.full_name || "?").charAt(0).toUpperCase()}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.staff?.full_name ?? "Staff"}</div>
-                    <div style={{ fontSize: 11.5, color: "var(--text-muted)", textTransform: "capitalize" }}>{a.staff?.role ?? ""}</div>
+                    <div className="dash-t">{a.staff?.full_name ?? "Staff"}</div>
+                    <div className="dash-s" style={{ textTransform: "capitalize" }}>{a.staff?.role ?? ""}</div>
                   </div>
-                  {a.check_in && <span className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{new Date(a.check_in).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>}
+                  {a.check_in && <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>{new Date(a.check_in).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>}
                 </Row>
               ))}
             </Panel>
@@ -493,36 +548,35 @@ export default function DashboardClient() {
             <Panel title="Unread notifications" subtitle={`${data.unread} unread`} padded={false}
               action={<Link href="/notifications" className="btn btn-ghost btn-sm">View all</Link>}>
               {data.notifs.length === 0 ? (
-                <EmptyState title="You're all caught up" description="No unread notifications." />
+                <EmptyState title="Nothing unread" description="New alerts will show up here." />
               ) : data.notifs.map((n) => (
                 <Row key={n.id} href={n.link || "/notifications"}>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, background: n.type === "error" ? "var(--red)" : n.type === "warning" ? "var(--amber)" : n.type === "success" ? "var(--green)" : "var(--blue)" }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.title}</div>
-                    {n.message && <div style={{ fontSize: 11.5, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.message}</div>}
+                    <div className="dash-t">{n.title}</div>
+                    {n.message && <div className="dash-s">{n.message}</div>}
                   </div>
                 </Row>
               ))}
             </Panel>
-          </div>
 
-          {/* Quick actions */}
-          <Panel title="Quick actions">
-            <div style={{ display: "grid", gridTemplateColumns: cols(150), gap: 10 }}>
-              {[
-                { href: "/bookings", label: "New booking", d: P.plus },
-                { href: "/guests", label: "Guests", d: P.users },
-                { href: "/rooms", label: "Rooms", d: P.bed },
-                { href: "/billing", label: "Billing", d: P.card },
-                { href: "/expenses", label: "Expenses", d: P.money },
-                { href: "/analytics", label: "Analytics", d: P.chart },
-              ].map((a) => (
-                <Link key={a.href} href={a.href} className="btn btn-secondary" style={{ justifyContent: "flex-start", minHeight: 44 }}>
-                  <Ico d={a.d} size={15} />{a.label}
-                </Link>
-              ))}
-            </div>
-          </Panel>
+            <Panel title="Shortcuts" subtitle={data.pendingCount ? `${data.pendingCount} booking${data.pendingCount === 1 ? "" : "s"} waiting for confirmation` : "No bookings waiting for confirmation"}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 }}>
+                {[
+                  { href: "/bookings", label: "New booking", d: P.plus },
+                  { href: "/guests", label: "Guests", d: P.users },
+                  { href: "/rooms", label: "Rooms", d: P.bed },
+                  { href: "/billing", label: "Billing", d: P.card },
+                  { href: "/expenses", label: "Expenses", d: P.money },
+                  { href: "/analytics", label: "Analytics", d: P.chart },
+                ].map((a) => (
+                  <Link key={a.href} href={a.href} className="btn btn-secondary dash-qa">
+                    <Ico d={a.d} size={15} />{a.label}
+                  </Link>
+                ))}
+              </div>
+            </Panel>
+          </div>
         </div>
       )}
     </PageShell>

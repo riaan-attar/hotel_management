@@ -126,14 +126,14 @@ export function CommandPalette({ open, onClose, pages }: Props) {
         role="dialog" aria-modal="true" aria-label="Search and navigate"
         onKeyDown={onKeyDown}
         style={{
-          width: "100%", maxWidth: 560, background: "#0f0f17",
-          border: "1px solid rgba(255,255,255,0.1)", borderRadius: 14,
+          width: "100%", maxWidth: 560, background: "var(--bg-modal)",
+          border: "1px solid var(--ov-3)", borderRadius: 14,
           boxShadow: "0 24px 64px rgba(0,0,0,0.6), 0 0 0 1px rgba(108,92,231,0.15)",
           overflow: "hidden", display: "flex", flexDirection: "column", maxHeight: "70vh",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 16px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: "rgba(240,240,248,0.45)", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 16px", borderBottom: "1px solid var(--ov-2)" }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: "var(--text-secondary)", flexShrink: 0 }}>
             <circle cx="7" cy="7" r="4.7" stroke="currentColor" strokeWidth="1.6" />
             <path d="M10.6 10.6L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
@@ -141,7 +141,7 @@ export function CommandPalette({ open, onClose, pages }: Props) {
             ref={inputRef}
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Search pages, guests, bookings..."
+            placeholder="Search pages, guests and bookings"
             aria-label="Search"
             role="combobox"
             aria-expanded="true"
@@ -151,15 +151,15 @@ export function CommandPalette({ open, onClose, pages }: Props) {
             spellCheck={false}
             style={{
               flex: 1, height: 52, background: "transparent", border: "none", outline: "none",
-              color: "#f0f0f8", fontSize: 15, fontFamily: "inherit",
+              color: "var(--text-primary)", fontSize: 15, fontFamily: "inherit",
             }}
           />
-          <kbd style={{ fontSize: 10, color: "rgba(240,240,248,0.4)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 5, padding: "2px 6px", fontFamily: "var(--font-mono, monospace)" }}>Esc</kbd>
+          <kbd style={{ fontSize: 10, color: "var(--text-muted)", border: "1px solid var(--ov-4)", borderRadius: 5, padding: "2px 6px", fontFamily: "var(--font-mono, monospace)" }}>Esc</kbd>
         </div>
 
         <div ref={listRef} id="cmdk-list" role="listbox" aria-label="Results" style={{ overflowY: "auto", padding: 8 }}>
           {results.length === 0 && (
-            <div style={{ padding: "28px 12px", textAlign: "center", fontSize: 13, color: "rgba(240,240,248,0.4)" }}>
+            <div style={{ padding: "28px 12px", textAlign: "center", fontSize: 13, color: "var(--text-muted)" }}>
               {searching ? "Searching..." : "No results found"}
             </div>
           )}
@@ -168,7 +168,7 @@ export function CommandPalette({ open, onClose, pages }: Props) {
             if (!items.length) return null
             return (
               <div key={sec} role="group" aria-label={sec}>
-                <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.7px", textTransform: "uppercase", color: "rgba(240,240,248,0.3)", padding: "8px 10px 4px" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.7px", textTransform: "uppercase", color: "var(--text-muted)", padding: "8px 10px 4px" }}>
                   {sec}{searching && sec !== "Pages" ? "..." : ""}
                 </div>
                 {items.map(r => {
@@ -182,12 +182,12 @@ export function CommandPalette({ open, onClose, pages }: Props) {
                       style={{
                         display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
                         padding: "9px 10px", borderRadius: 8, cursor: "pointer", fontSize: 13.5,
-                        color: sel ? "#a29bfe" : "rgba(240,240,248,0.85)",
+                        color: sel ? "#a29bfe" : "var(--text-primary)",
                         background: sel ? "rgba(108,92,231,0.14)" : "transparent",
                       }}
                     >
                       <span style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
-                      {r.hint && <span style={{ fontSize: 11.5, color: "rgba(240,240,248,0.38)", flexShrink: 0 }}>{r.hint}</span>}
+                      {r.hint && <span style={{ fontSize: 11.5, color: "var(--text-muted)", flexShrink: 0 }}>{r.hint}</span>}
                     </div>
                   )
                 })}
@@ -196,8 +196,8 @@ export function CommandPalette({ open, onClose, pages }: Props) {
           })}
         </div>
 
-        <div style={{ display: "flex", gap: 14, padding: "8px 14px", borderTop: "1px solid rgba(255,255,255,0.07)", fontSize: 11, color: "rgba(240,240,248,0.35)" }}>
-          <span>Up/Down to move</span><span>Enter to open</span><span>Esc to close</span>
+        <div style={{ display: "flex", gap: 14, padding: "8px 14px", borderTop: "1px solid var(--ov-2)", fontSize: 11, color: "var(--text-muted)" }}>
+          <span>Up and down to move</span><span>Enter to open</span><span>Esc to close</span>
         </div>
       </div>
     </div>

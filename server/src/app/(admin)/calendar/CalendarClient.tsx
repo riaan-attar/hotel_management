@@ -30,15 +30,15 @@ interface CalBooking {
 }
 
 const STATUS_STYLE: Record<string, { bg: string; border: string; fg: string; tone: "amber" | "blue" | "green" | "gray"; label: string }> = {
-  pending: { bg: "rgba(253,203,110,0.22)", border: "rgba(253,203,110,0.6)", fg: "#fdcb6e", tone: "amber", label: "Pending" },
-  confirmed: { bg: "rgba(116,185,255,0.22)", border: "rgba(116,185,255,0.6)", fg: "#74b9ff", tone: "blue", label: "Confirmed" },
-  checked_in: { bg: "rgba(0,184,148,0.24)", border: "rgba(0,184,148,0.65)", fg: "#2fd9b4", tone: "green", label: "Checked in" },
-  checked_out: { bg: "rgba(255,255,255,0.08)", border: "rgba(255,255,255,0.2)", fg: "#a0a0b8", tone: "gray", label: "Checked out" },
+  pending: { bg: "rgba(253,203,110,0.22)", border: "rgba(253,203,110,0.6)", fg: "var(--amber)", tone: "amber", label: "Pending" },
+  confirmed: { bg: "rgba(116,185,255,0.22)", border: "rgba(116,185,255,0.6)", fg: "var(--blue)", tone: "blue", label: "Confirmed" },
+  checked_in: { bg: "rgba(0,184,148,0.24)", border: "rgba(0,184,148,0.65)", fg: "var(--green)", tone: "green", label: "Checked in" },
+  checked_out: { bg: "var(--ov-3)", border: "var(--ov-4)", fg: "var(--text-secondary)", tone: "gray", label: "Checked out" },
 }
 const ROOM_DOT: Record<string, string> = {
   available: "var(--green)", occupied: "var(--blue)", cleaning: "var(--amber)", maintenance: "var(--red)", blocked: "var(--text-muted)",
 }
-const HATCH = "repeating-linear-gradient(135deg, rgba(255,255,255,0.07) 0 6px, transparent 6px 12px)"
+const HATCH = "repeating-linear-gradient(135deg, var(--ov-2) 0 6px, transparent 6px 12px)"
 
 const chev = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -85,8 +85,8 @@ export default function CalendarClient() {
         .lt("check_in_date", end)
         .gt("check_out_date", start),
     ])
-    if (rRes.error) toast.error("Failed to load rooms: " + rRes.error.message)
-    if (bRes.error) toast.error("Failed to load bookings: " + bRes.error.message)
+    if (rRes.error) toast.error("Could not load rooms: " + rRes.error.message)
+    if (bRes.error) toast.error("Could not load bookings: " + bRes.error.message)
     setRooms((rRes.data || []) as RoomOption[])
     setBookings((bRes.data || []) as CalBooking[])
     setLoading(false)
@@ -130,9 +130,9 @@ export default function CalendarClient() {
   }
 
   function clickCell(r: RoomOption, d: string) {
-    if (!can(ACTIONS.CREATE_BOOKING)) return toast.error("You do not have permission to create bookings")
+    if (!can(ACTIONS.CREATE_BOOKING)) return toast.error("Your role cannot create bookings. Ask an admin for access.")
     if (r.status === "maintenance" || r.status === "blocked") return toast.error(`Room ${r.room_number} is ${r.status}`)
-    if (d < today) return toast.error("Cannot create a booking in the past")
+    if (d < today) return toast.error("Pick today or a later date. Bookings cannot start in the past.")
     setNewOpen({ roomId: r.id, date: d })
   }
 
@@ -200,7 +200,7 @@ export default function CalendarClient() {
       {loading ? (
         <div className="skeleton" style={{ height: 360 }} />
       ) : rooms.length === 0 ? (
-        <div className="panel"><EmptyState title="No active rooms" description="Add rooms first to see the reservation calendar." action={<Link className="btn btn-primary btn-sm" href="/rooms">Go to rooms</Link>} /></div>
+        <div className="panel"><EmptyState title="No active rooms" description="Add a room on the Rooms page to see it on the calendar." action={<Link className="btn btn-primary btn-sm" href="/rooms">Go to rooms</Link>} /></div>
       ) : (
         <div className="panel" style={{ padding: 0, overflow: "hidden" }}>
           <div style={{ overflow: "auto", maxHeight: "calc(100vh - 230px)", minHeight: 280, WebkitOverflowScrolling: "touch" }}>
@@ -213,7 +213,7 @@ export default function CalendarClient() {
                   const wk = dt.getDay() === 0 || dt.getDay() === 6
                   const isToday = d === today
                   return (
-                    <div key={d} style={{ width: colW, flexShrink: 0, textAlign: "center", padding: "6px 0", borderRight: "1px solid rgba(255,255,255,0.04)", background: isToday ? "rgba(108,92,231,0.22)" : wk ? "rgba(255,255,255,0.03)" : "transparent", color: isToday ? "var(--accent-light)" : "var(--text-secondary)" }}>
+                    <div key={d} style={{ width: colW, flexShrink: 0, textAlign: "center", padding: "6px 0", borderRight: "1px solid var(--ov-1)", background: isToday ? "rgba(108,92,231,0.22)" : wk ? "var(--ov-1)" : "transparent", color: isToday ? "var(--accent-light)" : "var(--text-secondary)" }}>
                       <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 0.4, color: isToday ? "var(--accent-light)" : "var(--text-muted)" }}>{dt.toLocaleDateString("en-IN", { weekday: "short" })}</div>
                       <div className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{dt.getDate()}</div>
                       {(dt.getDate() === 1 || d === start) && <div style={{ fontSize: 9, color: "var(--text-muted)" }}>{dt.toLocaleDateString("en-IN", { month: "short" })}</div>}
@@ -224,7 +224,7 @@ export default function CalendarClient() {
 
               {floors.map(([floor, list]) => (
                 <div key={String(floor)}>
-                  <div style={{ display: "flex", background: "rgba(255,255,255,0.03)", borderBottom: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", background: "var(--ov-1)", borderBottom: "1px solid var(--border)" }}>
                     <div style={{ position: "sticky", left: 0, padding: "5px 12px", fontSize: 11, fontWeight: 600, letterSpacing: 0.6, textTransform: "uppercase", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                       {floor === "-" ? "Unassigned floor" : `Floor ${floor}`}
                     </div>
@@ -233,7 +233,7 @@ export default function CalendarClient() {
                     const oos = r.status === "maintenance" || r.status === "blocked"
                     const rowBookings = byRoom.get(r.id) || []
                     return (
-                      <div key={r.id} style={{ display: "flex", height: 44, borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div key={r.id} style={{ display: "flex", height: 44, borderBottom: "1px solid var(--ov-2)" }}>
                         <div style={{ position: "sticky", left: 0, zIndex: 3, width: labelW, flexShrink: 0, background: "var(--bg-surface)", borderRight: "1px solid var(--border)", padding: "0 12px", display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                           <span title={r.status} aria-label={`Status ${r.status}`} style={{ width: 8, height: 8, borderRadius: "50%", background: ROOM_DOT[r.status] || "var(--text-muted)", flexShrink: 0 }} />
                           <div style={{ minWidth: 0 }}>
@@ -253,7 +253,7 @@ export default function CalendarClient() {
                                   onClick={() => clickCell(r, d)}
                                   aria-label={`Room ${r.room_number}, ${d}`}
                                   className="cal-cell"
-                                  style={{ width: colW, height: "100%", flexShrink: 0, border: "none", borderRight: "1px solid rgba(255,255,255,0.04)", padding: 0, cursor: oos ? "not-allowed" : "pointer", background: d === today ? "rgba(108,92,231,0.12)" : wk ? "rgba(255,255,255,0.025)" : "transparent" }}
+                                  style={{ width: colW, height: "100%", flexShrink: 0, border: "none", borderRight: "1px solid var(--ov-1)", padding: 0, cursor: oos ? "not-allowed" : "pointer", background: d === today ? "rgba(108,92,231,0.12)" : wk ? "var(--ov-1)" : "transparent" }}
                                 />
                               )
                             })}
@@ -320,7 +320,7 @@ export default function CalendarClient() {
         const s = STATUS_STYLE[b.status]
         const nights = nightsBetween(b.check_in_date, b.check_out_date)
         const row = (k: string, v: React.ReactNode) => (
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontSize: 13 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: "1px solid var(--ov-2)", fontSize: 13 }}>
             <span style={{ color: "var(--text-muted)" }}>{k}</span><span style={{ textAlign: "right" }}>{v}</span>
           </div>
         )

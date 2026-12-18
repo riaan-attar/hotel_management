@@ -74,8 +74,8 @@ export default function RoomsClient() {
         .eq("hotel_id", hid).in("status", ["pending", "confirmed", "checked_in"]).gte("check_out_date", today).order("check_in_date"),
     ])
     if (r.error) { setLoadError(r.error.message); toast.error("Could not load rooms: " + r.error.message) } else { setLoadError(null); setRooms(r.data || []) }
-    if (t.error) toast.error("Room types: " + t.error.message); else setTypes(t.data || [])
-    if (b.error) toast.error("Bookings: " + b.error.message); else setBookings(b.data || [])
+    if (t.error) toast.error("Could not load room types: " + t.error.message); else setTypes(t.data || [])
+    if (b.error) toast.error("Could not load bookings: " + b.error.message); else setBookings(b.data || [])
     setLoading(false)
   }, [profile?.hotel_id])
 
@@ -137,7 +137,7 @@ export default function RoomsClient() {
 
   async function save() {
     if (!profile?.hotel_id || !modal) return
-    if (!form.room_number.trim()) return toast.error("Room number is required")
+    if (!form.room_number.trim()) return toast.error("Enter a room number")
     if (!form.room_type_id) return toast.error("Select a room type")
     const payload = {
       room_number: form.room_number.trim(), floor: Number(form.floor) || 0, room_type_id: form.room_type_id,
@@ -148,7 +148,7 @@ export default function RoomsClient() {
       ? await db.from("rooms").update(payload).eq("id", modal.id).eq("hotel_id", profile.hotel_id)
       : await db.from("rooms").insert({ ...payload, hotel_id: profile.hotel_id, status: "available" })
     setSaving(false)
-    if (error) return toast.error(error.code === "23505" ? "A room with this number already exists" : "Could not save room: " + error.message)
+    if (error) return toast.error(error.code === "23505" ? "A room with this number already exists. Use a different number." : "Could not save room: " + error.message)
     toast.success(modal.id ? "Room updated" : "Room added")
     setModal(null)
     load()
@@ -225,7 +225,7 @@ export default function RoomsClient() {
         <EmptyState title="Could not load rooms" description={loadError} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
       ) : filtered.length === 0 ? (
         <EmptyState icon={I.bed} title={rooms.length ? "No rooms match your filters" : "No rooms yet"}
-          description={rooms.length ? "Try a different status or search term." : "Add your first room to start taking bookings."}
+          description={rooms.length ? "Try a different status or search term." : "Add a room to start taking bookings."}
           action={!rooms.length && canEdit ? <button className="btn btn-primary" onClick={() => openModal()}>Add room</button> : undefined} />
       ) : (
         byFloor.map(([floor, list]) => (

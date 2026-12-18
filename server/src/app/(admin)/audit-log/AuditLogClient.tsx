@@ -105,11 +105,11 @@ export default function AuditLogClient() {
 
   if (authLoading) return <PageShell title="Audit log"><div className="skeleton" style={{ height: 300 }} /></PageShell>
   if (!allowed) {
-    return <PageShell title="Audit log"><EmptyState title="Access denied" description="Only users with audit log permission can view this page." /></PageShell>
+    return <PageShell title="Audit log"><EmptyState title="Access denied" description="Your role does not include audit log access. Ask an admin to change it." /></PageShell>
   }
 
   return (
-    <PageShell title="Audit log" subtitle="Immutable record of changes to bookings, invoices, payments, expenses and staff">
+    <PageShell title="Audit log" subtitle="Who changed what on bookings, invoices, payments, expenses and staff. Entries cannot be edited.">
       <FilterBar>
         <select className="form-select" aria-label="Table" value={table} onChange={(e) => resetPage(setTable)(e.target.value)} style={{ minHeight: 40 }}>
           <option value="">All tables</option>
@@ -132,11 +132,11 @@ export default function AuditLogClient() {
 
       <Panel padded={false} style={{ marginTop: 14 }}>
         {error ? (
-          <EmptyState title="Could not load audit log" description={error} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
+          <EmptyState title="Could not load the audit log" description={error} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
         ) : loading ? (
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 40 }} />)}</div>
         ) : rows.length === 0 ? (
-          <EmptyState title="No audit entries" description={hasFilters ? "No entries match these filters." : "Changes will appear here as they happen."} />
+          <EmptyState title="No audit entries" description={hasFilters ? "No entries match these filters. Clear a filter to see more." : "No changes have been recorded yet."} />
         ) : (
           <div className="table-wrapper">
             <table className="data-table">

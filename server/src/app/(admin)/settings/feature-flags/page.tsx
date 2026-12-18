@@ -25,8 +25,8 @@ export default async function FeatureFlagsPage() {
   return (
     <div className="space-y-6 max-w-2xl">
       <PageHeader
-        title="Feature Flags"
-        subtitle="Enable or disable features for your hotel"
+        title="Feature flags"
+        subtitle="Turn optional modules on or off for this hotel"
       />
       <FeatureFlagsPanel initialFlags={(flags ?? []) as any} />
     </div>

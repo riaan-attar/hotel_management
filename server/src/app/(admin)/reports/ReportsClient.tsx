@@ -52,7 +52,7 @@ function DataTable({ headers, rows, totals, align }: { headers: string[]; rows: 
         <thead><tr>{headers.map((h, i) => <th key={h} style={{ textAlign: (align?.[i] ?? (i === 0 ? "l" : "r")) === "r" ? "right" : "left" }}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, ri) => <tr key={ri}>{r.map(cell)}</tr>)}
-          {totals && <tr style={{ fontWeight: 700, background: "rgba(255,255,255,0.04)" }}>{totals.map(cell)}</tr>}
+          {totals && <tr style={{ fontWeight: 700, background: "var(--ov-1)" }}>{totals.map(cell)}</tr>}
         </tbody>
       </table>
     </div>
@@ -62,8 +62,8 @@ function DataTable({ headers, rows, totals, align }: { headers: string[]; rows: 
 const ChartBox = ({ children }: { children: React.ReactElement }) => (
   <div style={{ width: "100%", height: 280 }}><ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer></div>
 )
-const axisProps = { stroke: "rgba(240,240,248,0.38)", fontSize: 11, tickLine: false } as const
-const tipProps = { contentStyle: { background: "#1c1c26", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, fontSize: 12 }, labelStyle: { color: "#f0f0f8" } }
+const axisProps = { stroke: "var(--text-muted)", fontSize: 11, tickLine: false } as const
+const tipProps = { contentStyle: { background: "var(--bg-modal)", border: "1px solid var(--ov-3)", borderRadius: 8, fontSize: 12 }, labelStyle: { color: "var(--text-primary)" } }
 
 export default function ReportsClient() {
   const db = createClient() as any
@@ -125,7 +125,7 @@ export default function ReportsClient() {
       setError(null)
     } catch (e: any) {
       setError(e.message ?? "Failed to load report")
-      toast.error("Report failed to load: " + (e.message ?? "unknown error"))
+      toast.error("Could not load the report: " + (e.message ?? "no details returned") + ". Check the date range and try again.")
     }
     setLoading(false)
   }, [profile?.hotel_id, allowed, rs, re, tab, rangeErr]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -185,7 +185,7 @@ export default function ReportsClient() {
   }
 
   if (authLoading) return <PageShell title="Reports"><div className="skeleton" style={{ height: 300 }} /></PageShell>
-  if (!allowed) return <PageShell title="Reports"><EmptyState title="Access denied" description="You do not have permission to view or export reports." /></PageShell>
+  if (!allowed) return <PageShell title="Reports"><EmptyState title="Access denied" description="Your role cannot view or export reports. Ask an admin for access." /></PageShell>
 
   const chartData = perDay.map((r) => ({ ...r, label: r.d.slice(5) }))
   const avgOcc = activeRooms && days.length ? (sum("sold") / (activeRooms * days.length)) * 100 : 0
@@ -194,7 +194,7 @@ export default function ReportsClient() {
   return (
     <PageShell
       title="Reports"
-      subtitle="Night audit, revenue, occupancy, expenses and tax"
+      subtitle="Night audit, revenue, occupancy, expenses and GST for a date range"
       actions={<>
         {tab === "daily" && <button className="btn btn-secondary" onClick={() => window.print()} disabled={loading || !!error}>Print</button>}
         <button className="btn btn-primary" onClick={exportCsv} disabled={loading || !!error || !!rangeErr}>Export CSV</button>
@@ -255,18 +255,18 @@ export default function ReportsClient() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 14 }}>
             <Panel title="Collections by payment mode" padded>
               <DataTable headers={["Mode", "Amount"]} rows={byMode.map((b) => [MODE_LABEL[b.mode], inr.format(b.amount)])} totals={["Total (excl. complimentary)", inr.format(dailyDay.collected)]} />
-              <Def>Collections: sum of payments.amount created on this local day, grouped by payment mode. Complimentary is shown but not counted in the total.</Def>
+              <Def>Collections: payments received on this day, grouped by payment mode. Complimentary is shown but not counted in the total.</Def>
             </Panel>
             <Panel title="Front desk movement" padded>
               <DataTable headers={["Item", "Count"]} rows={[["Arrivals", events.arrivals], ["Departures", events.departures], ["No-shows", events.noShows], ["Cancellations", events.cancellations]]} />
-              <Def>Arrivals: checked-in/out bookings with check-in date today. Departures: checked-out bookings with check-out date today. No-shows: no_show bookings due today. Cancellations: bookings cancelled today.</Def>
+              <Def>Arrivals: bookings checked in or out with a check-in date of today. Departures: checked-out bookings with check-out date today. No-shows: bookings marked no-show that were due today. Cancellations: bookings cancelled today.</Def>
             </Panel>
             <Panel title="Revenue and occupancy" padded>
               <DataTable headers={["Metric", "Value"]} rows={[
                 ["Room revenue accrued", inr.format(dailyDay.roomRevenue)], ["Tax collected (invoices issued)", inr.format(taxDay)],
                 ["Rooms sold / active rooms", `${dailyDay.sold} / ${activeRooms}`], ["Occupancy", pct(dailyDay.occ)], ["ADR", inr.format(dailyDay.adr)], ["RevPAR", inr.format(dailyDay.revpar)],
               ]} />
-              <Def>Room revenue accrued: room_rate of every booking in-house that night (check-in date up to, not including, check-out date; status checked in or out). Occupancy = rooms sold / active rooms. ADR = room revenue / rooms sold. RevPAR = room revenue / active rooms. Tax: invoices.tax_amount for invoices issued today, excluding failed.</Def>
+              <Def>Room revenue accrued: the nightly rate of every booking in house that night (check-in date up to, not including, check-out date; status checked in or out). Occupancy = rooms sold / active rooms. ADR = room revenue / rooms sold. RevPAR = room revenue / active rooms. Tax: tax on invoices issued today, excluding failed invoices.</Def>
             </Panel>
             <Panel title="Cash position and dues" padded>
               <DataTable headers={["Item", "Amount"]} rows={[["Collections", inr.format(dailyDay.collected)], ["Expenses (expense date today)", inr.format(dailyDay.spent)], [`Outstanding dues (${dues.count} invoices)`, inr.format(dues.total)]]} totals={["Net cash position", inr.format(dailyDay.net)]} />
@@ -284,13 +284,13 @@ export default function ReportsClient() {
           </div>
           <Panel title="Collections vs expenses" padded>
             <ChartBox>
-              <BarChart data={chartData}><CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} /><XAxis dataKey="label" {...axisProps} minTickGap={16} /><YAxis {...axisProps} width={56} tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : v)} /><Tooltip {...tipProps} formatter={(v: any) => inr.format(Number(v))} /><Legend /><Bar dataKey="collected" name="Collections" fill={C.green} radius={[3, 3, 0, 0]} /><Bar dataKey="spent" name="Expenses" fill={C.red} radius={[3, 3, 0, 0]} /></BarChart>
+              <BarChart data={chartData}><CartesianGrid stroke="var(--ov-2)" vertical={false} /><XAxis dataKey="label" {...axisProps} minTickGap={16} /><YAxis {...axisProps} width={56} tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : v)} /><Tooltip {...tipProps} formatter={(v: any) => inr.format(Number(v))} /><Legend /><Bar dataKey="collected" name="Collections" fill={C.green} radius={[3, 3, 0, 0]} /><Bar dataKey="spent" name="Expenses" fill={C.red} radius={[3, 3, 0, 0]} /></BarChart>
             </ChartBox>
           </Panel>
           <Panel title="Daily revenue" padded={false}>
             <DataTable headers={["Date", "Collections", "Room revenue", "Expenses", "Net"]} rows={perDay.map((r) => [r.d, inr.format(r.collected), inr.format(r.roomRevenue), inr.format(r.spent), inr.format(r.net)])} totals={["Total", inr.format(sum("collected")), inr.format(totRev), inr.format(sum("spent")), inr.format(sum("net"))]} />
           </Panel>
-          <Def>Collections: payments received that local day (excl. complimentary). Room revenue: accrued room_rate per in-house night. Expenses: expenses.amount by expense date. Net = collections minus expenses.</Def>
+          <Def>Collections: payments received that local day (excl. complimentary). Room revenue: accrued room rate per night in house. Expenses: expense amounts by expense date. Net = collections minus expenses.</Def>
         </div>
       ) : tab === "occupancy" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -302,7 +302,7 @@ export default function ReportsClient() {
           </div>
           <Panel title="Occupancy %" padded>
             <ChartBox>
-              <LineChart data={chartData}><CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} /><XAxis dataKey="label" {...axisProps} minTickGap={16} /><YAxis {...axisProps} width={44} domain={[0, 100]} unit="%" /><Tooltip {...tipProps} formatter={(v: any) => `${Number(v).toFixed(1)}%`} /><Line type="monotone" dataKey="occ" name="Occupancy" stroke={C.blue} strokeWidth={2} dot={false} /></LineChart>
+              <LineChart data={chartData}><CartesianGrid stroke="var(--ov-2)" vertical={false} /><XAxis dataKey="label" {...axisProps} minTickGap={16} /><YAxis {...axisProps} width={44} domain={[0, 100]} unit="%" /><Tooltip {...tipProps} formatter={(v: any) => `${Number(v).toFixed(1)}%`} /><Line type="monotone" dataKey="occ" name="Occupancy" stroke={C.blue} strokeWidth={2} dot={false} /></LineChart>
             </ChartBox>
           </Panel>
           <Panel title="Daily occupancy, ADR and RevPAR" padded={false}>
@@ -321,7 +321,7 @@ export default function ReportsClient() {
             <>
               <Panel title="By category" padded>
                 <ChartBox>
-                  <BarChart data={catRows} layout="vertical" margin={{ left: 16 }}><CartesianGrid stroke="rgba(255,255,255,0.06)" horizontal={false} /><XAxis type="number" {...axisProps} tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : v)} /><YAxis type="category" dataKey="k" {...axisProps} width={110} /><Tooltip {...tipProps} formatter={(v: any) => inr.format(Number(v))} /><Bar dataKey="amt" name="Amount" fill={C.red} radius={[0, 3, 3, 0]} /></BarChart>
+                  <BarChart data={catRows} layout="vertical" margin={{ left: 16 }}><CartesianGrid stroke="var(--ov-2)" horizontal={false} /><XAxis type="number" {...axisProps} tickFormatter={(v) => (v >= 1000 ? `${v / 1000}k` : v)} /><YAxis type="category" dataKey="k" {...axisProps} width={110} /><Tooltip {...tipProps} formatter={(v: any) => inr.format(Number(v))} /><Bar dataKey="amt" name="Amount" fill={C.red} radius={[0, 3, 3, 0]} /></BarChart>
                 </ChartBox>
               </Panel>
               <Panel title="Expenses by category" padded={false}>
@@ -329,7 +329,7 @@ export default function ReportsClient() {
               </Panel>
             </>
           )}
-          <Def>Expenses grouped by expense category using expenses.amount and expense_date within the range. Entries without a category appear as Uncategorised.</Def>
+          <Def>Expenses grouped by expense category by expense date within the range. Entries without a category appear as Uncategorised.</Def>
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -344,7 +344,7 @@ export default function ReportsClient() {
               <DataTable headers={["Month", "Invoices", "Subtotal", "Tax", "Total"]} rows={gstRows.map((r) => [r.k, r.n, inr.format(r.sub), inr.format(r.tax), inr.format(r.tot)])} totals={["Total", gstRows.reduce((s, r) => s + r.n, 0), inr.format(gstRows.reduce((s, r) => s + r.sub, 0)), inr.format(gstRows.reduce((s, r) => s + r.tax, 0)), inr.format(gstRows.reduce((s, r) => s + r.tot, 0))]} />
             </Panel>
           )}
-          <Def>Invoices issued in the range (issued_at, falling back to created_at), grouped by month, excluding failed and refunded. Subtotal is pre-tax, Tax is invoices.tax_amount, Total is invoices.total_amount. Figures are not split into CGST/SGST/IGST.</Def>
+          <Def>Invoices issued in the range (by issue date, or creation date if none), grouped by month, excluding failed and refunded. Subtotal is pre-tax, Tax is the tax charged and Total is the invoice total. Figures are not split into CGST/SGST/IGST.</Def>
         </div>
       )}
     </PageShell>

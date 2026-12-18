@@ -110,7 +110,7 @@ export default function AttendanceClient() {
       setStaff((s.data as StaffRow[]) || [])
       setRecords((a.data as AttRow[]) || [])
     } catch (e: any) {
-      toast.error("Failed to load attendance: " + (e?.message || "unknown error"))
+      toast.error("Could not load attendance: " + (e?.message || "no details returned") + ". Refresh to try again.")
     } finally {
       setLoading(false)
     }
@@ -225,7 +225,7 @@ export default function AttendanceClient() {
 
   const exportCsv = () => {
     if (!canExport) return
-    if (!monthly.length) return toast.error("Nothing to export")
+    if (!monthly.length) return toast.error("No attendance records to export for this month")
     const head = ["Employee code", "Name", "Department", "Present", "Half day", "Absent", "Leave", "Holiday", "Days worked", "Days marked"]
     const lines = [head.join(",")].concat(
       monthly.map((m) => [m.staff.employee_code, m.staff.full_name, m.staff.department || "", m.present, m.half_day, m.absent, m.leave, m.holiday, m.worked, m.marked].map(csvCell).join(","))
@@ -237,7 +237,7 @@ export default function AttendanceClient() {
     a.download = "attendance_" + mStart.slice(0, 7) + ".csv"
     a.click()
     URL.revokeObjectURL(url)
-    toast.success("Exported " + fmtMonth(date))
+    toast.success("Exported attendance for " + fmtMonth(date))
   }
 
   const nav = (dir: -1 | 1) => {
@@ -264,7 +264,7 @@ export default function AttendanceClient() {
                 minHeight: isMobile ? 44 : 32, minWidth: isMobile ? 44 : 38, padding: "0 10px", borderRadius: 8, cursor: canMark ? "pointer" : "default",
                 fontSize: 12, fontWeight: 600, fontFamily: "inherit",
                 border: "1px solid " + (active ? m.color : "var(--border)"),
-                background: active ? "rgba(255,255,255,0.08)" : "transparent",
+                background: active ? "var(--ov-3)" : "transparent",
                 color: active ? m.color : "var(--text-secondary)",
                 opacity: busy === s.id ? 0.5 : 1,
               }}
@@ -304,7 +304,7 @@ export default function AttendanceClient() {
   return (
     <PageShell
       title="Attendance"
-      subtitle={view === "daily" ? "Mark and review daily attendance" : "Monthly attendance summary"}
+      subtitle={view === "daily" ? "Check-in and check-out times for each staff member, by day" : "Days present, absent and on leave for each staff member, by month"}
       actions={
         <>
           <Link href="/staff" className="btn btn-secondary btn-sm">Staff</Link>
@@ -349,7 +349,7 @@ export default function AttendanceClient() {
         </select>
         <div className="search-wrap">
           <IcoSearch />
-          <input className="search-input" placeholder="Search staff..." aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="search-input" placeholder="Search staff" aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </FilterBar>
 
@@ -361,7 +361,7 @@ export default function AttendanceClient() {
         ) : visibleStaff.length === 0 ? (
           <EmptyState
             title={staff.length ? "No staff match" : "No active staff"}
-            description={staff.length ? "Try a different search or department." : "Add staff members first, then mark their attendance here."}
+            description={staff.length ? "Try a different search or department." : "Add a staff member on the Staff page, then mark attendance here."}
             icon={<IcoClock />}
             action={!staff.length ? <Link href="/staff" className="btn btn-primary btn-sm">Go to staff</Link> : undefined}
           />
@@ -459,7 +459,7 @@ export default function AttendanceClient() {
                     <td className="mono" style={{ textAlign: "center", color: "var(--text-muted)" }}>{m.holiday}</td>
                     <td className="mono" style={{ textAlign: "right", fontWeight: 600 }}>{m.worked} / {m.days}</td>
                     <td>
-                      <div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,0.06)" }} aria-label={m.marked + " of " + m.days + " days marked"}>
+                      <div style={{ height: 6, borderRadius: 99, background: "var(--ov-2)" }} aria-label={m.marked + " of " + m.days + " days marked"}>
                         <div style={{ height: "100%", width: Math.min(100, (m.marked / m.days) * 100) + "%", borderRadius: 99, background: "var(--accent)" }} />
                       </div>
                       <div style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 3 }}>{m.marked} days marked</div>

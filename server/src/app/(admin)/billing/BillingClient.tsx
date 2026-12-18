@@ -80,7 +80,7 @@ export default function BillingClient() {
     ])
     if (i.error) { setLoadError(i.error.message); toast.error("Could not load invoices: " + i.error.message) }
     else { setLoadError(null); setRows(i.data || []) }
-    if (s.error) toast.error("Settings: " + s.error.message); else setSettings(s.data)
+    if (s.error) toast.error("Could not load settings: " + s.error.message); else setSettings(s.data)
     setLoading(false)
   }, [profile?.hotel_id])
 
@@ -122,7 +122,7 @@ export default function BillingClient() {
     if (!payInv || !profile?.hotel_id) return
     const amount = round2(Number(pay.amount))
     const balance = round2(balanceOf(payInv))
-    if (!(amount > 0)) return toast.error("Enter a valid amount")
+    if (!(amount > 0)) return toast.error("Enter an amount greater than zero")
     if (amount > balance) return toast.error(`Amount exceeds the balance of ${inr2.format(balance)}`)
     setSaving(true)
     const { error } = await db.from("payments").insert({
@@ -140,7 +140,7 @@ export default function BillingClient() {
     const status: PStatus = paid >= Number(payInv.total_amount) ? "paid" : "partial"
     const { error: ue } = await db.from("invoices").update({ paid_amount: paid, payment_status: status }).eq("id", payInv.id).eq("hotel_id", profile.hotel_id)
     setSaving(false)
-    if (ue) toast.error("Payment saved but invoice was not updated: " + ue.message)
+    if (ue) toast.error("Payment was saved but the invoice total was not updated: " + ue.message + ". Reopen the invoice to check it.")
     else toast.success(`Payment of ${inr2.format(amount)} recorded`)
     setPayInv(null)
     load()
@@ -157,8 +157,8 @@ export default function BillingClient() {
         .eq("hotel_id", hid).in("status", ["pending", "confirmed", "checked_in", "checked_out"]).order("check_in_date", { ascending: false }).limit(300),
       db.from("invoices").select("booking_id").eq("hotel_id", hid),
     ])
-    if (b.error) toast.error("Bookings: " + b.error.message)
-    if (existing.error) toast.error("Invoices: " + existing.error.message)
+    if (b.error) toast.error("Could not load bookings: " + b.error.message)
+    if (existing.error) toast.error("Could not load existing invoices: " + existing.error.message)
     const used = new Set((existing.data || []).map((x: any) => x.booking_id))
     setBookings((b.data || []).filter((x: any) => !used.has(x.id)))
   }
@@ -170,7 +170,7 @@ export default function BillingClient() {
     setBookingExtras(0)
     if (!id) return
     const { data, error } = await db.from("booking_extras").select("total_price").eq("booking_id", id)
-    if (error) return toast.error("Extras: " + error.message)
+    if (error) return toast.error("Could not load booking extras: " + error.message)
     setBookingExtras((data || []).reduce((s: number, x: any) => s + Number(x.total_price), 0))
   }
 
@@ -184,8 +184,8 @@ export default function BillingClient() {
   const total = round2(taxable + tax)
 
   async function submitInvoice() {
-    if (!profile?.hotel_id || !selBooking) return toast.error("Select a booking")
-    if (discount > subtotal) return toast.error("Discount cannot exceed subtotal")
+    if (!profile?.hotel_id || !selBooking) return toast.error("Select a booking to invoice")
+    if (discount > subtotal) return toast.error("Discount cannot be more than the subtotal")
     setSaving(true)
     const prefix = settings?.invoice_prefix || "INV"
     let lastErr: any = null
@@ -231,7 +231,7 @@ export default function BillingClient() {
   return (
     <PageShell
       title="Billing"
-      subtitle={`${rows.length} invoices`}
+      subtitle={`${rows.length} invoices, with payments and balances due`}
       actions={canCreate ? <button className="btn btn-primary" onClick={openInvoice}>{I.plus} New invoice</button> : null}
     >
       <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3,1fr)", gap: 12, marginBottom: 16 }}>
@@ -263,7 +263,7 @@ export default function BillingClient() {
         <EmptyState title="Could not load invoices" description={loadError} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
       ) : filtered.length === 0 ? (
         <EmptyState icon={I.receipt} title={rows.length ? "No invoices match your filters" : "No invoices yet"}
-          description={rows.length ? "Try another status or search term." : "Create an invoice from a booking to start billing."}
+          description={rows.length ? "Try another status or search term." : "Create an invoice from a booking."}
           action={!rows.length && canCreate ? <button className="btn btn-primary" onClick={openInvoice}>New invoice</button> : undefined} />
       ) : mobile ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

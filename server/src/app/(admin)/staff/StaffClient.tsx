@@ -147,7 +147,7 @@ export default function StaffClient() {
       ;((a.data as any[]) || []).forEach((r) => { m[r.staff_id] = r.status })
       setAttMap(m)
     } catch (e: any) {
-      toast.error("Failed to load staff: " + (e?.message || "unknown error"))
+      toast.error("Could not load staff: " + (e?.message || "no details returned") + ". Refresh to try again.")
     } finally {
       setLoading(false)
     }
@@ -211,10 +211,10 @@ export default function StaffClient() {
 
   const save = async () => {
     if (!profile?.hotel_id) return
-    if (!form.full_name.trim()) return toast.error("Full name is required")
-    if (!form.phone.trim()) return toast.error("Phone is required")
-    if (!form.date_of_joining) return toast.error("Date of joining is required")
-    if (!form.employee_code.trim()) return toast.error("Employee code is required")
+    if (!form.full_name.trim()) return toast.error("Enter the staff member's full name")
+    if (!form.phone.trim()) return toast.error("Enter a phone number")
+    if (!form.date_of_joining) return toast.error("Enter the date of joining")
+    if (!form.employee_code.trim()) return toast.error("Enter an employee code")
     setSaving(true)
     try {
       const payload: any = {
@@ -236,7 +236,7 @@ export default function StaffClient() {
         : await db.from("staff").insert({ ...payload, hotel_id: profile.hotel_id, is_active: true })
       if (res.error) {
         const dup = res.error.code === "23505"
-        toast.error(dup ? "Employee code " + payload.employee_code + " is already in use" : "Could not save staff member: " + res.error.message)
+        toast.error(dup ? "Employee code " + payload.employee_code + " is already in use. Pick a different code." : "Could not save staff member: " + res.error.message)
         return
       }
       toast.success(editing ? "Staff member updated" : "Staff member added")
@@ -280,7 +280,7 @@ export default function StaffClient() {
   return (
     <PageShell
       title="Staff"
-      subtitle="Directory, roles and today's attendance"
+      subtitle="Staff list with roles, contact details and today's attendance"
       actions={
         <>
           <Link href="/attendance" className="btn btn-secondary btn-sm">Attendance</Link>
@@ -318,7 +318,7 @@ export default function StaffClient() {
         </select>
         <div className="search-wrap">
           <IcoSearch />
-          <input className="search-input" placeholder="Search name, code, phone..." aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="search-input" placeholder="Search name, code or phone" aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </FilterBar>
 
@@ -330,7 +330,7 @@ export default function StaffClient() {
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No staff found"
-            description={staff.length ? "No staff match your filters." : "Add your first team member to get started."}
+            description={staff.length ? "No staff match your filters. Clear a filter to see more." : "Add a staff member with the Add staff button."}
             icon={<IcoUsers />}
             action={canEdit && !staff.length ? <button className="btn btn-primary btn-sm" onClick={openAdd}><IcoPlus /> Add staff</button> : undefined}
           />

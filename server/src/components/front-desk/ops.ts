@@ -39,7 +39,7 @@ export function friendlyBookingError(err: any): string {
   if (err?.code === "23P01" || /bookings_no_overlap|exclusion|conflicting key/i.test(msg)) {
     return "Room is not available for these dates"
   }
-  return msg || "Something went wrong"
+  return msg || "The request failed. Try again."
 }
 
 export function generateBookingNumber(prefix?: string | null): string {

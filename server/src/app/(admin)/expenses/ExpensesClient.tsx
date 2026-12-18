@@ -155,7 +155,7 @@ export default function ExpensesClient() {
       setCategories((cats.data as Category[]) || [])
       setStatRows(((stats.data as any[]) || []).map((r) => ({ ...r, amount: Number(r.amount) })))
     } catch (e: any) {
-      toast.error("Failed to load expenses: " + (e?.message || "unknown error"))
+      toast.error("Could not load expenses: " + (e?.message || "no details returned") + ". Refresh to try again.")
     } finally {
       setLoading(false)
     }
@@ -229,9 +229,9 @@ export default function ExpensesClient() {
   const save = async () => {
     if (!profile?.hotel_id) return
     const amount = parseFloat(form.amount)
-    if (!form.description.trim()) return toast.error("Description is required")
+    if (!form.description.trim()) return toast.error("Enter a description")
     if (!amount || amount <= 0) return toast.error("Enter a valid amount")
-    if (!form.expense_date) return toast.error("Pick a date")
+    if (!form.expense_date) return toast.error("Select a date")
     setSaving(true)
     try {
       let categoryId = form.category_id
@@ -275,7 +275,7 @@ export default function ExpensesClient() {
   }
 
   const exportCsv = () => {
-    if (!filtered.length) return toast.error("Nothing to export")
+    if (!filtered.length) return toast.error("No expenses to export with the current filters")
     const head = ["Date", "Category", "Description", "Vendor", "Payment mode", "Amount", "Notes"]
     const lines = [head.join(",")].concat(
       filtered.map((r) =>
@@ -303,7 +303,7 @@ export default function ExpensesClient() {
   return (
     <PageShell
       title="Expenses"
-      subtitle="Track spending, vendors and payment modes"
+      subtitle="Spending by category, vendor and payment mode"
       actions={
         <>
           <button className="btn btn-secondary btn-sm" onClick={exportCsv}><IcoDownload /> Export CSV</button>
@@ -330,7 +330,7 @@ export default function ExpensesClient() {
         </select>
         <div className="search-wrap">
           <IcoSearch />
-          <input className="search-input" placeholder="Search description, vendor..." aria-label="Search expenses" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="search-input" placeholder="Search description or vendor" aria-label="Search expenses" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </FilterBar>
 
@@ -350,8 +350,8 @@ export default function ExpensesClient() {
             </div>
           ) : filtered.length === 0 ? (
             <EmptyState
-              title="No expenses found"
-              description={rows.length ? "No expenses match your filters." : "No expenses recorded for this period."}
+              title="No expenses to show"
+              description={rows.length ? "No expenses match your filters. Clear a filter to see more." : "No expenses in this period. Add one with the Add expense button."}
               icon={<IcoWallet />}
               action={canEdit ? <button className="btn btn-primary btn-sm" onClick={openAdd}><IcoPlus /> Add expense</button> : undefined}
             />
@@ -424,7 +424,7 @@ export default function ExpensesClient() {
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</span>
                       <span className="mono" style={{ color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{money(b.amt)} ({b.pct.toFixed(0)}%)</span>
                     </div>
-                    <div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,0.06)" }}>
+                    <div style={{ height: 6, borderRadius: 99, background: "var(--ov-2)" }}>
                       <div style={{ height: "100%", width: Math.max(b.pct, 2) + "%", borderRadius: 99, background: BAR_COLORS[i % BAR_COLORS.length] }} />
                     </div>
                   </div>
@@ -443,11 +443,11 @@ export default function ExpensesClient() {
                       <stop offset="100%" stopColor="#6c5ce7" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                  <CartesianGrid stroke="var(--ov-2)" vertical={false} />
                   <XAxis dataKey="day" tick={{ fill: "#8b8ba0", fontSize: 10 }} tickLine={false} axisLine={false} interval={6} />
                   <YAxis tick={{ fill: "#8b8ba0", fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip
-                    contentStyle={{ background: "#13131f", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, fontSize: 12 }}
+                    contentStyle={{ background: "var(--bg-modal)", border: "1px solid var(--ov-3)", borderRadius: 8, fontSize: 12 }}
                     formatter={(v: any) => [money(Number(v)), "Spend"]}
                   />
                   <Area type="monotone" dataKey="amount" stroke="#a29bfe" strokeWidth={2} fill="url(#expTrend)" />

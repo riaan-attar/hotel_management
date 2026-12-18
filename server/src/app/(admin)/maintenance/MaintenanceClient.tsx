@@ -184,7 +184,7 @@ export default function MaintenanceClient() {
   // ----- room blocking helpers -----
   async function blockRoom(roomId: string) {
     const { data: room } = await db.from("rooms").select("status").eq("id", roomId).maybeSingle()
-    if (room?.status === "occupied") { toast.warning("Room is occupied, its status was not changed"); return }
+    if (room?.status === "occupied") { toast.warning("Room is occupied, so its status was left as is. Block it after the guest checks out."); return }
     if (room?.status === "maintenance") return
     const { error } = await db.from("rooms").update({ status: "maintenance" }).eq("id", roomId)
     if (error) { console.error("block room", error); toast.error(`Could not mark room under maintenance: ${error.message}`) }
@@ -212,7 +212,7 @@ export default function MaintenanceClient() {
 
   async function save() {
     if (!hotelId || !profile || !editing) return
-    if (!form.title.trim()) { toast.error("Title is required"); return }
+    if (!form.title.trim()) { toast.error("Enter a title for the request"); return }
     const cost = form.cost.trim() === "" ? null : Number(form.cost)
     if (cost != null && (!Number.isFinite(cost) || cost < 0)) { toast.error("Enter a valid cost"); return }
     if (form.blocks_room && !form.room_id) { toast.error("Select a room to block it"); return }
@@ -246,7 +246,7 @@ export default function MaintenanceClient() {
       await load()
     } catch (e: any) {
       console.error("maintenance save", e)
-      toast.error(e?.message ?? "Save failed")
+      toast.error(e?.message ?? "Could not save the request. Try again.")
     } finally {
       setSaving(false)
     }
@@ -268,7 +268,7 @@ export default function MaintenanceClient() {
       await load()
     } catch (e: any) {
       console.error("maintenance status", e)
-      toast.error(e?.message ?? "Update failed")
+      toast.error(e?.message ?? "Could not update the request. Try again.")
     } finally {
       setBusy(false)
     }
@@ -286,7 +286,7 @@ export default function MaintenanceClient() {
       await load()
     } catch (e: any) {
       console.error("maintenance delete", e)
-      toast.error(e?.message ?? "Delete failed")
+      toast.error(e?.message ?? "Could not delete the request. Try again.")
     } finally {
       setBusy(false)
     }
@@ -346,8 +346,8 @@ export default function MaintenanceClient() {
       <PageShell title="Maintenance" subtitle="Repair requests and room blocks">
         <EmptyState
           icon={Icon.wrench}
-          title="Maintenance is being set up"
-          description="The maintenance tables have not been created in the database yet. Once the latest migration is applied, requests will appear here automatically."
+          title="Maintenance is not set up yet"
+          description="The maintenance tables are missing from the database. Apply the latest migration, then reload this page."
           action={<button className="btn btn-secondary" onClick={() => { setLoading(true); load() }}>Check again</button>}
         />
       </PageShell>
@@ -425,7 +425,7 @@ export default function MaintenanceClient() {
         <EmptyState
           icon={Icon.wrench}
           title={items.length === 0 ? "No maintenance requests" : "No requests match your filters"}
-          description={items.length === 0 ? "Reported issues will be tracked here." : "Try clearing a filter or the search."}
+          description={items.length === 0 ? "Add a request with the New request button." : "Clear a filter or the search to see more."}
           action={items.length === 0 && canEdit ? <button className="btn btn-primary" onClick={openNew}>{Icon.plus} New request</button> : undefined}
         />
       ) : mobile ? (
@@ -435,7 +435,7 @@ export default function MaintenanceClient() {
           {MAINT_STATUSES.map((s) => {
             const col = filtered.filter((r) => r.status === s)
             return (
-              <section key={s} aria-label={MAINT_STATUS_LABEL[s]} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 14, padding: 10, minWidth: 0 }}>
+              <section key={s} aria-label={MAINT_STATUS_LABEL[s]} style={{ background: "var(--ov-1)", border: "1px solid var(--border)", borderRadius: 14, padding: 10, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 4px 10px" }}>
                   <StatusPill tone={MAINT_STATUS_TONE[s]}>{MAINT_STATUS_LABEL[s]}</StatusPill>
                   <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: "auto" }}>{col.length}</span>

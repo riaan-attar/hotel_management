@@ -83,10 +83,10 @@ export default function RoomTypesClient() {
     const name = form.name.trim()
     const price = Number(form.base_price)
     const occ = parseInt(form.max_occupancy, 10)
-    if (!name) return toast.error("Name is required")
-    if (!Number.isFinite(price) || price < 0) return toast.error("Enter a valid base price")
+    if (!name) return toast.error("Enter a room type name")
+    if (!Number.isFinite(price) || price < 0) return toast.error("Enter a base price greater than zero")
     if (!Number.isFinite(occ) || occ < 1) return toast.error("Max occupancy must be at least 1")
-    if (types.some((t) => t.id !== form.id && t.name.trim().toLowerCase() === name.toLowerCase())) return toast.error("A room type with this name already exists")
+    if (types.some((t) => t.id !== form.id && t.name.trim().toLowerCase() === name.toLowerCase())) return toast.error("A room type with this name already exists. Use a different name.")
     const amenities = [...form.amenities]
     if (tagInput.trim()) tagInput.split(",").map((s) => s.trim()).filter(Boolean).forEach((a) => { if (!amenities.some((x) => x.toLowerCase() === a.toLowerCase())) amenities.push(a) })
     const payload = { name, description: form.description.trim() || null, base_price: price, max_occupancy: occ, amenities, is_active: form.is_active }
@@ -119,13 +119,13 @@ export default function RoomTypesClient() {
   }
 
   if (!authLoading && profile && !can(ACTIONS.VIEW_ROOMS)) {
-    return <PageShell title="Room types & rates"><EmptyState title="Access denied" description="You do not have permission to view room types." /></PageShell>
+    return <PageShell title="Room types & rates"><EmptyState title="Access denied" description="Your role cannot view room types. Ask an admin for access." /></PageShell>
   }
 
   return (
     <PageShell
       title="Room types & rates"
-      subtitle={canEdit ? "Define categories, base rates and amenities" : "View-only: you cannot edit room types"}
+      subtitle={canEdit ? "Room categories with base rates, occupancy and amenities" : "Room categories with base rates. You can view but not edit them."}
       actions={canEdit ? <button className="btn btn-primary" onClick={openNew}>+ Add room type</button> : undefined}
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginBottom: 20 }}>
@@ -141,7 +141,7 @@ export default function RoomTypesClient() {
       ) : error ? (
         <EmptyState title="Could not load room types" description={error} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
       ) : types.length === 0 ? (
-        <EmptyState title="No room types yet" description="Create your first room type to set base rates for rooms." action={canEdit ? <button className="btn btn-primary" onClick={openNew}>+ Add room type</button> : undefined} />
+        <EmptyState title="No room types yet" description="Add a room type to set base rates for rooms." action={canEdit ? <button className="btn btn-primary" onClick={openNew}>+ Add room type</button> : undefined} />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,320px),1fr))", gap: 14 }}>
           {types.map((t) => {

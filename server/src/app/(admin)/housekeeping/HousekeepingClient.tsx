@@ -199,7 +199,7 @@ export default function HousekeepingClient() {
       await load()
     } catch (e: any) {
       console.error("housekeeping update", e)
-      toast.error(e?.message ?? "Update failed")
+      toast.error(e?.message ?? "Could not update the task. Try again.")
     } finally {
       setBusy(null)
     }
@@ -228,7 +228,7 @@ export default function HousekeepingClient() {
   }
 
   async function submitNew() {
-    if (!form.room_id) { toast.error("Select a room"); return }
+    if (!form.room_id) { toast.error("Select a room for this task"); return }
     setSaving(true)
     const ok = await createTask({
       room_id: form.room_id,
@@ -290,7 +290,7 @@ export default function HousekeepingClient() {
         {t.notes && <div style={{ fontSize: 12, color: "var(--text-secondary)", overflowWrap: "anywhere" }}>{t.notes}</div>}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span className="avatar avatar-sm" style={{ background: t.assignee ? "var(--accent-bg, rgba(108,92,231,0.18))" : "rgba(255,255,255,0.06)", color: t.assignee ? "var(--accent-light)" : "var(--text-muted)" }} aria-hidden="true">{t.assignee ? initials(t.assignee.full_name) : "?"}</span>
+            <span className="avatar avatar-sm" style={{ background: t.assignee ? "var(--accent-bg, rgba(108,92,231,0.18))" : "var(--ov-2)", color: t.assignee ? "var(--accent-light)" : "var(--text-muted)" }} aria-hidden="true">{t.assignee ? initials(t.assignee.full_name) : "?"}</span>
             <span style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.assignee?.full_name ?? "Unassigned"}</span>
           </div>
           <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>{age(t.created_at)}</span>
@@ -329,11 +329,11 @@ export default function HousekeepingClient() {
 
   if (!loading && missing) {
     return (
-      <PageShell title="Housekeeping" subtitle="Room cleaning tasks and status">
+      <PageShell title="Housekeeping" subtitle="Cleaning tasks and room status">
         <EmptyState
           icon={Icon.broom}
-          title="Housekeeping is being set up"
-          description="The housekeeping tables have not been created in the database yet. Once the latest migration is applied, tasks will appear here automatically."
+          title="Housekeeping is not set up yet"
+          description="The housekeeping tables are missing from the database. Apply the latest migration, then reload this page."
           action={<button className="btn btn-secondary" onClick={() => { setLoading(true); load() }}>Check again</button>}
         />
       </PageShell>
@@ -341,7 +341,7 @@ export default function HousekeepingClient() {
   }
 
   return (
-    <PageShell title="Housekeeping" subtitle="Room cleaning tasks, assignments and verification" actions={newTaskButton}>
+    <PageShell title="Housekeeping" subtitle="Cleaning tasks by room, with assignee and inspection status" actions={newTaskButton}>
       {loadError && (
         <div role="alert" style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 10, background: "var(--red-bg)", border: "1px solid var(--red-border)", color: "var(--red)", fontSize: 13 }}>
           Could not load tasks: {loadError}
@@ -359,7 +359,7 @@ export default function HousekeepingClient() {
       <Panel title="Room status" subtitle={`${rooms.length} active rooms`} style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           {Object.keys(ROOM_STATUS_LABEL).map((s) => (
-            <div key={s} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", borderRadius: 10, background: "rgba(255,255,255,0.04)", border: "1px solid var(--border)" }}>
+            <div key={s} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", borderRadius: 10, background: "var(--ov-1)", border: "1px solid var(--border)" }}>
               <StatusPill tone={ROOM_STATUS_TONE[s]}>{ROOM_STATUS_LABEL[s]}</StatusPill>
               <span className="mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)" }}>{roomCounts[s] ?? 0}</span>
             </div>
@@ -417,7 +417,7 @@ export default function HousekeepingClient() {
             ))}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {byStatus(tab).length === 0 ? <EmptyState title={`No ${HK_STATUS_LABEL[tab].toLowerCase()} tasks`} description="Nothing here right now." /> : byStatus(tab).map(renderCard)}
+            {byStatus(tab).length === 0 ? <EmptyState title={`No ${HK_STATUS_LABEL[tab].toLowerCase()} tasks`} description="Tasks with this status will show up here." /> : byStatus(tab).map(renderCard)}
           </div>
         </>
       ) : (
@@ -425,7 +425,7 @@ export default function HousekeepingClient() {
           {COLUMNS.map((c) => {
             const items = byStatus(c.key)
             return (
-              <section key={c.key} aria-label={HK_STATUS_LABEL[c.key]} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: 14, padding: 10, minWidth: 0 }}>
+              <section key={c.key} aria-label={HK_STATUS_LABEL[c.key]} style={{ background: "var(--ov-1)", border: "1px solid var(--border)", borderRadius: 14, padding: 10, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 4px 10px" }}>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: c.accent }} />
                   <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>{HK_STATUS_LABEL[c.key]}</span>
