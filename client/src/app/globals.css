@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
-/* Raw palette. Dark "night valley" by default; .surface-light flips it for forms. */
-:root {
+/* Raw palette. Dark "night valley" is the default. Light is opt-in via html[data-theme="light"].
+   .theme-dark forces dark inside a light page (hero, footer); .surface-light forces light (booking forms). */
+:root, .theme-dark {
+  --c-page: #0b1410;
   --c-bg: #0b1410;
   --c-surface: #12241b;
   --c-surface2: #1a3226;
@@ -15,9 +17,15 @@
   --c-on-clay: #1b1206;
   --c-danger: #ff9a90;
   --c-glow: 255 179 92;
+  --glow-a: .28;
+  --glass-bg: linear-gradient(145deg, rgb(255 255 255 / .08), rgb(255 255 255 / .02));
+  --glass-line: rgb(255 255 255 / .12);
+  --card-shadow: 0 20px 50px -25px rgb(0 0 0 / .8);
+  color-scheme: dark;
 }
 
-.surface-light {
+:root[data-theme="light"], .surface-light {
+  --c-page: #faf6ee;
   --c-bg: #faf6ee;
   --c-surface: #ffffff;
   --c-surface2: #f1e9d8;
@@ -30,8 +38,30 @@
   --c-clay-dark: #8a3b1c;
   --c-on-clay: #ffffff;
   --c-danger: #b3261e;
-  color: var(--c-text);
+  --c-glow: 168 74 37;
+  --glow-a: .16;
+  --glass-bg: linear-gradient(145deg, rgb(255 255 255 / .92), rgb(255 255 255 / .6));
+  --glass-line: rgb(31 61 43 / .14);
+  --card-shadow: 0 20px 40px -24px rgb(31 61 43 / .35);
+  color-scheme: light;
 }
+
+/* The colour the page really is, for fades that sit inside a forced-dark section. */
+:root { --page-fade: #0b1410; }
+:root[data-theme="light"] { --page-fade: #faf6ee; }
+
+/* Re-assert after the light block so nested .theme-dark wins inside a light page. */
+.theme-dark {
+  --c-page: #0b1410; --c-bg: #0b1410; --c-surface: #12241b; --c-surface2: #1a3226; --c-line: #2b4535;
+  --c-text: #f4ead8; --c-muted: #a9bcae; --c-forest: #8fd1a4; --c-forest-soft: #17301f;
+  --c-clay: #ffb35c; --c-clay-dark: #ffc885; --c-on-clay: #1b1206; --c-danger: #ff9a90; --c-glow: 255 179 92;
+  --glow-a: .28;
+  --glass-bg: linear-gradient(145deg, rgb(255 255 255 / .08), rgb(255 255 255 / .02));
+  --glass-line: rgb(255 255 255 / .12);
+  --card-shadow: 0 20px 50px -25px rgb(0 0 0 / .8);
+  color-scheme: dark;
+}
+.theme-dark, .surface-light { color: var(--c-text); }
 
 @theme inline {
   --color-cream: var(--c-bg);
@@ -49,7 +79,7 @@
   --font-sans: var(--font-inter), system-ui, sans-serif;
 }
 
-html { scroll-behavior: smooth; background: #0b1410; }
+html { scroll-behavior: smooth; background: var(--c-page); }
 
 body {
   background: var(--c-bg);
@@ -97,12 +127,13 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- Depth, glass, glow ---------- */
 .glass {
-  background: linear-gradient(145deg, rgb(255 255 255 / .08), rgb(255 255 255 / .02));
-  border: 1px solid rgb(255 255 255 / .12);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 .glow-text { text-shadow: 0 0 40px rgb(var(--c-glow) / .45); }
+.card-shadow { box-shadow: var(--card-shadow); }
 .amber-text { color: var(--c-clay); }
 .grain::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .06; mix-blend-mode: overlay;

@@ -21,7 +21,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const hotel = await getHotel();
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`} suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: "var d=document.documentElement;d.classList.add('js');try{d.dataset.theme=localStorage.getItem('theme')==='light'?'light':'dark'}catch(e){d.dataset.theme='dark'}" }} /></head>
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:p-3 focus:text-black">Skip to content</a>
         <Header hotel={hotel} />

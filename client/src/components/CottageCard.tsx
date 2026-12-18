@@ -9,7 +9,7 @@ export function CottageCard({ c, query }: { c: Cottage; query?: string }) {
   return (
     <TiltCard>
       <Link href={`/cottages/${c.slug}${query ? `?${query}` : ""}`}
-        className="group block overflow-hidden rounded-3xl border border-line bg-paper shadow-[0_20px_50px_-25px_rgb(0_0_0/.8)] transition-[box-shadow,border-color] duration-300 hover:border-clay/60 hover:shadow-[0_0_50px_-10px_rgb(var(--c-glow)/.35)]">
+        className="group block overflow-hidden rounded-3xl border border-line bg-paper card-shadow transition-[box-shadow,border-color] duration-300 hover:border-clay/60 hover:shadow-[0_0_50px_-10px_rgb(var(--c-glow)/.35)]">
         <div className="relative aspect-[4/3] overflow-hidden">
           <CottagePhoto src={c.images[0]} alt={c.name} className="transition-transform duration-700 group-hover:scale-105" />
           <span className="absolute left-4 top-4 rounded-full bg-black/55 px-3 py-1 text-xs font-medium backdrop-blur">{c.type_name}</span>

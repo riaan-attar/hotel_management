@@ -17,7 +17,7 @@ export default async function About() {
           {siteCopy.story.map((p, i) => <Reveal key={i} delay={i * 80}><p>{p}</p></Reveal>)}
         </div>
         <Reveal delay={120}>
-          <dl className="glass divide-y divide-white/10 rounded-3xl text-sm">
+          <dl className="glass divide-y divide-line rounded-3xl text-sm">
             {[
               ["Check-in", `From ${hotel?.check_in_time?.slice(0, 5) ?? "14:00"}`],
               ["Check-out", `By ${hotel?.check_out_time?.slice(0, 5) ?? "11:00"}`],

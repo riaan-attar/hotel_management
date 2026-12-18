@@ -67,11 +67,11 @@ export function HomeStage({ location }: { location?: string }) {
   }, []);
 
   return (
-    <section ref={section} aria-label="Welcome" className="relative h-[250vh] md:h-[330vh]" style={{ ["--p" as string]: 0 }}>
+    <section ref={section} id="stage" aria-label="Welcome" className="theme-dark relative h-[250vh] md:h-[330vh]" style={{ ["--p" as string]: 0 }}>
       <div className="sticky top-0 h-svh overflow-hidden">
         <SceneGate progress={progress} pointer={pointer} active={active} />
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgb(5_10_8/.55)_100%)]" />
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#0b1410]" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40" style={{ background: "linear-gradient(to bottom, transparent, var(--page-fade))" }} />
 
         {/* Chapter 0: hero */}
         <div ref={(n) => { chapters.current[0] = n; }} className="absolute inset-0 flex items-center px-4 pb-10 pt-20 sm:px-6" style={{ willChange: "opacity, transform" }}>

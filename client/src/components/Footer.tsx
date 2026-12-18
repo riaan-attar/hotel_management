@@ -6,7 +6,7 @@ import { NAV } from "./nav";
 export function Footer({ hotel }: { hotel: Hotel | null }) {
   const addr = [hotel?.address, hotel?.city, hotel?.state].filter(Boolean).join(", ");
   return (
-    <footer className="relative mt-28 border-t border-white/10 bg-[#08100c]">
+    <footer className="theme-dark relative mt-28 border-t border-white/10 bg-[#08100c]">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <p className="font-display text-2xl font-semibold">{hotel?.name ?? "Cottages"}</p>

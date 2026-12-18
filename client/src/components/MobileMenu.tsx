@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Menu, X } from "lucide-react";
 import { NAV } from "./nav";
 
@@ -28,23 +29,24 @@ export function MobileMenu() {
   }, [open]);
 
   return (
-    <div className="md:hidden">
+    <div>
       <button ref={toggle} type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}
-        className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><Menu size={24} aria-hidden /></button>
-      {open && (
-        <div ref={panel} role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-50 bg-[#0b1410]/97 px-6 py-5">
+        className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-sand"><Menu size={24} aria-hidden /></button>
+      {open && createPortal(
+        <div ref={panel} role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-50 bg-cream px-6 py-5" style={{ color: "var(--c-text)" }}>
           <div className="flex justify-end">
             <button type="button" aria-label="Close menu" onClick={() => { setOpen(false); toggle.current?.focus(); }}
-              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><X size={26} aria-hidden /></button>
+              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-sand"><X size={26} aria-hidden /></button>
           </div>
           <nav aria-label="Mobile" className="mt-6 flex flex-col">
             {[...NAV, { href: "/booking", label: "My booking" }].map((l) => (
               <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
-                className="border-b border-white/10 py-4 font-display text-3xl">{l.label}</Link>
+                className="border-b border-line py-4 font-display text-3xl">{l.label}</Link>
             ))}
             <Link href="/cottages" onClick={() => setOpen(false)} className="btn btn-primary mt-8">Book a cottage</Link>
           </nav>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -92,7 +92,7 @@ export default async function Home() {
       <section className="relative mx-auto mt-28 max-w-6xl overflow-hidden px-4 sm:px-6">
         <Reveal>
           <div className="grain relative overflow-hidden rounded-[2rem] border border-line px-6 py-16 text-center sm:py-24"
-            style={{ background: "radial-gradient(70% 90% at 50% 120%, rgb(var(--c-glow) / .28), transparent 70%), var(--c-surface)" }}>
+            style={{ background: "radial-gradient(70% 90% at 50% 120%, rgb(var(--c-glow) / var(--glow-a)), transparent 70%), var(--c-surface)" }}>
             <h2 className="mx-auto max-w-2xl text-4xl font-semibold sm:text-6xl">Your cottage is waiting</h2>
             <p className="mx-auto mt-4 max-w-md text-lg text-muted">Pick your dates, see what is free and book in a few minutes.</p>
             <Link href="/cottages" className="btn btn-primary mt-8 !px-8">Check availability</Link>
