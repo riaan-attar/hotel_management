@@ -5,6 +5,7 @@ import type { Database } from '@/types/database'
 const ADMIN_PATHS = [
   '/dashboard', '/staff', '/attendance', '/rooms', '/guests',
   '/bookings', '/billing', '/expenses', '/analytics', '/notifications', '/settings',
+  '/front-desk', '/calendar', '/room-types', '/housekeeping', '/maintenance', '/reports', '/audit-log',
 ]
 
 const PUBLIC_PATHS = [

@@ -1,626 +1,427 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
+import { createClient } from "@/lib/supabase/client"
+import { useAuth } from "@/contexts/AuthContext"
+import { usePermissions } from "@/hooks/usePermissions"
+import { ACTIONS } from "@/config/permissions"
+import { PageShell, StatCard, StatusPill, Modal, EmptyState, FilterBar, type PillTone } from "@/components/admin"
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n)
+const db = createClient() as any
+const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })
+const inr2 = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 })
 
-const fmtDate = (d: string) =>
-  new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-
-const STATUSES = ["all", "pending", "partial", "paid", "refunded"]
-
-const STATUS_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  pending:  { label: "Pending",  color: "#fdcb6e", bg: "rgba(253,203,110,0.1)", border: "rgba(253,203,110,0.25)" },
-  partial:  { label: "Partial",  color: "#74b9ff", bg: "rgba(116,185,255,0.1)", border: "rgba(116,185,255,0.25)" },
-  paid:     { label: "Paid",     color: "#00b894", bg: "rgba(0,184,148,0.1)",   border: "rgba(0,184,148,0.25)"   },
-  refunded: { label: "Refunded", color: "#a29bfe", bg: "rgba(162,155,254,0.1)", border: "rgba(162,155,254,0.25)" },
+type PStatus = "pending" | "partial" | "paid" | "refunded" | "failed"
+const PS: Record<PStatus, { label: string; tone: PillTone }> = {
+  pending: { label: "Pending", tone: "amber" },
+  partial: { label: "Partial", tone: "blue" },
+  paid: { label: "Paid", tone: "green" },
+  refunded: { label: "Refunded", tone: "purple" },
+  failed: { label: "Failed", tone: "red" },
 }
-
-const PAYMENT_MODES = ["cash", "upi", "card", "bank_transfer", "cheque", "other"]
-
-// ── SVG Icons ──────────────────────────────────────────────────────────────────
-const IcoRefresh = () => (
-  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-    <path d="M11.5 2A6 6 0 106.5 1" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-    <path d="M6.5 1L9 3.5M6.5 1L4 3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoSearch = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-    <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.6"/>
-    <path d="M9.5 9.5l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-  </svg>
-)
-const IcoX = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-  </svg>
-)
-const IcoPay = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path d="M6 1v10M3.5 4h4a1.5 1.5 0 010 3H3.5M3 4H2M3 7H2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-  </svg>
-)
-const IcoRevenue = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <path d="M2 12l3.5-4 2.5 2.5 4-5.5L14 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-    <circle cx="2" cy="12" r="1.2" fill="currentColor"/>
-  </svg>
-)
-const IcoClock = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.6"/>
-    <path d="M8 4.5v3.8l2.5 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoCheck = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.6"/>
-    <path d="M5 8l2.5 2.5 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoChevron = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path d="M4 3l4 3-4 3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-
-// ── Types ──────────────────────────────────────────────────────────────────────
-interface Guest { id: string; name?: string | null; full_name?: string | null; phone?: string | null }
-interface Room  { id: string; room_number: string }
-interface Invoice {
-  id: string
-  invoice_number?: string | null
-  status: string
-  total_amount: number
-  paid_amount?: number | null
-  tax_amount?: number | null
-  subtotal?: number | null
-  created_at: string
-  due_date?: string | null
-  notes?: string | null
-  booking?: {
-    id: string
-    check_in_date: string
-    check_out_date: string
-    guest?: Guest | null
-    room?: Room | null
-  } | null
-}
-
-const avatarColors = [
-  ["#6c5ce7","#a29bfe"],["#00b894","#55efc4"],["#74b9ff","#0984e3"],
-  ["#fdcb6e","#e17055"],["#fd79a8","#e84393"],
+const TABS = ["all", "pending", "partial", "paid", "refunded", "failed"] as const
+const MODES = [
+  { v: "cash", l: "Cash" }, { v: "card", l: "Card" }, { v: "upi", l: "UPI" },
+  { v: "bank_transfer", l: "Bank transfer" }, { v: "razorpay", l: "Razorpay" }, { v: "complimentary", l: "Complimentary" },
 ]
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return avatarColors[Math.abs(h) % avatarColors.length]
+
+function localISO(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
-function Avatar({ name, size = 30 }: { name: string; size?: number }) {
-  const [from, to] = avatarColor(name)
-  const initials = name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: "50%",
-      background: "linear-gradient(135deg, " + from + ", " + to + ")",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      fontSize: size * 0.36 + "px", fontWeight: 700, color: "#fff", flexShrink: 0,
-    }}>{initials}</div>
-  )
+const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-")
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+const I = {
+  search: <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>,
+  plus: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>,
+  receipt: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2ZM9 8h6M9 12h6" /></svg>,
+  cash: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="3" /></svg>,
+  clock: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>,
 }
 
-function StatusPill({ status }: { status: string }) {
-  const m = STATUS_META[status] || STATUS_META.pending
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center",
-      fontSize: "10px", fontWeight: 600, letterSpacing: "0.02em",
-      padding: "3px 9px", borderRadius: "99px",
-      color: m.color, background: m.bg, border: "1px solid " + m.border,
-      whiteSpace: "nowrap",
-    }}>
-      {m.label}
-    </span>
-  )
-}
-
-function Modal({ title, onClose, wide, children }: {
-  title: string; onClose: () => void; wide?: boolean; children: React.ReactNode
-}) {
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className={"modal-container" + (wide ? " modal-container-lg" : "")} onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>&#215;</button>
-        <div className="modal-title">{title}</div>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-// ── Main Component ─────────────────────────────────────────────────────────────
 export default function BillingClient() {
-  const db = createClient() as any
+  const { profile } = useAuth()
+  const { can } = usePermissions()
+  const [rows, setRows] = useState<any[]>([])
+  const [settings, setSettings] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [tab, setTab] = useState<(typeof TABS)[number]>("all")
+  const [q, setQ] = useState("")
+  const [mobile, setMobile] = useState(false)
 
-  const [invoices, setInvoices]       = useState<Invoice[]>([])
-  const [isMobile, setIsMobile]       = useState(false)
-  const [loading, setLoading]         = useState(true)
-  const [filter, setFilter]           = useState("all")
-  const [search, setSearch]           = useState("")
-  const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
-  const [payInvoice, setPayInvoice]   = useState<Invoice | null>(null)
-  const [saving, setSaving]           = useState(false)
-  const [payForm, setPayForm]         = useState({ amount: "", mode: "cash", notes: "" })
+  // payment modal
+  const [payInv, setPayInv] = useState<any>(null)
+  const [pay, setPay] = useState({ amount: "", mode: "cash", txn: "", notes: "" })
+  // invoice modal
+  const [invOpen, setInvOpen] = useState(false)
+  const [bookings, setBookings] = useState<any[]>([])
+  const [inv, setInv] = useState({ booking_id: "", extras: "", discount: "", due_date: localISO(), notes: "" })
+  const [bookingExtras, setBookingExtras] = useState(0)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768)
-    check()
-    window.addEventListener("resize", check)
-    return () => window.removeEventListener("resize", check)
+    const on = () => setMobile(window.innerWidth < 768)
+    on()
+    window.addEventListener("resize", on)
+    return () => window.removeEventListener("resize", on)
   }, [])
 
-  useEffect(() => { fetchAll() }, [])
+  const load = useCallback(async () => {
+    if (!profile?.hotel_id) return
+    const hid = profile.hotel_id
+    const [i, s] = await Promise.all([
+      db.from("invoices")
+        .select("*, guest:guests(id, full_name), booking:bookings(booking_number, room:rooms(room_number))")
+        .eq("hotel_id", hid).order("issued_at", { ascending: false }).limit(500),
+      db.from("settings").select("*").eq("hotel_id", hid).maybeSingle(),
+    ])
+    if (i.error) { setLoadError(i.error.message); toast.error("Could not load invoices: " + i.error.message) }
+    else { setLoadError(null); setRows(i.data || []) }
+    if (s.error) toast.error("Settings: " + s.error.message); else setSettings(s.data)
+    setLoading(false)
+  }, [profile?.hotel_id])
 
-  async function fetchAll() {
-    setLoading(true)
-    try {
-      const { data } = await db
-        .from("invoices")
-        .select("id, invoice_number, status, total_amount, paid_amount, tax_amount, subtotal, created_at, due_date, notes, booking:bookings(id, check_in_date, check_out_date, guest:guests(id, name, full_name, phone), room:rooms(id, room_number))")
-        .order("created_at", { ascending: false })
-      setInvoices((data as Invoice[]) || [])
-    } catch { toast.error("Failed to load invoices") }
-    finally { setLoading(false) }
+  useEffect(() => { load() }, [load])
+
+  const totals = useMemo(() => {
+    const live = rows.filter((r) => r.payment_status !== "refunded" && r.payment_status !== "failed")
+    const billed = live.reduce((s, r) => s + Number(r.total_amount), 0)
+    const collected = live.reduce((s, r) => s + Number(r.paid_amount), 0)
+    return { billed, collected, outstanding: Math.max(billed - collected, 0) }
+  }, [rows])
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: rows.length }
+    rows.forEach((r) => { c[r.payment_status] = (c[r.payment_status] || 0) + 1 })
+    return c
+  }, [rows])
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return rows.filter((r) => {
+      if (tab !== "all" && r.payment_status !== tab) return false
+      if (!s) return true
+      return (r.invoice_number || "").toLowerCase().includes(s) || (r.guest?.full_name || "").toLowerCase().includes(s) ||
+        (r.booking?.booking_number || "").toLowerCase().includes(s)
+    })
+  }, [rows, tab, q])
+
+  const balanceOf = (r: any) => Number(r.total_amount) - Number(r.paid_amount)
+  const isOverdue = (r: any) => r.due_date && r.due_date < localISO() && balanceOf(r) > 0 && (r.payment_status === "pending" || r.payment_status === "partial")
+
+  // ---------- record payment ----------
+  function openPay(r: any) {
+    setPayInv(r)
+    setPay({ amount: String(round2(balanceOf(r))), mode: "cash", txn: "", notes: "" })
   }
 
-  async function recordPayment() {
-    if (!payInvoice) return
-    const amount = parseFloat(payForm.amount)
-    if (!amount || amount <= 0) { toast.error("Enter a valid amount"); return }
+  async function submitPayment() {
+    if (!payInv || !profile?.hotel_id) return
+    const amount = round2(Number(pay.amount))
+    const balance = round2(balanceOf(payInv))
+    if (!(amount > 0)) return toast.error("Enter a valid amount")
+    if (amount > balance) return toast.error(`Amount exceeds the balance of ${inr2.format(balance)}`)
     setSaving(true)
-    try {
-      const prevPaid  = payInvoice.paid_amount || 0
-      const newPaid   = prevPaid + amount
-      const newStatus = newPaid >= payInvoice.total_amount ? "paid" : "partial"
-      const { error } = await db.from("invoices").update({ paid_amount: newPaid, status: newStatus }).eq("id", payInvoice.id)
-      if (error) throw error
-      await db.from("payments").insert({ invoice_id: payInvoice.id, amount, payment_mode: payForm.mode, notes: payForm.notes || null }).then(() => {}).catch(() => {})
-      toast.success("Payment of " + fmt(amount) + " recorded")
-      setPayInvoice(null)
-      setPayForm({ amount: "", mode: "cash", notes: "" })
-      fetchAll()
-    } catch { toast.error("Failed to record payment") }
-    finally { setSaving(false) }
+    const { error } = await db.from("payments").insert({
+      hotel_id: profile.hotel_id,
+      invoice_id: payInv.id,
+      amount,
+      payment_mode: pay.mode,
+      transaction_id: pay.txn.trim() || null,
+      notes: pay.notes.trim() || null,
+      received_by: profile.id,
+    })
+    if (error) { setSaving(false); return toast.error("Could not record payment: " + error.message) }
+    // No DB trigger updates the invoice on payment insert (only record_online_payment does), so mirror it here.
+    const paid = round2(Number(payInv.paid_amount) + amount)
+    const status: PStatus = paid >= Number(payInv.total_amount) ? "paid" : "partial"
+    const { error: ue } = await db.from("invoices").update({ paid_amount: paid, payment_status: status }).eq("id", payInv.id).eq("hotel_id", profile.hotel_id)
+    setSaving(false)
+    if (ue) toast.error("Payment saved but invoice was not updated: " + ue.message)
+    else toast.success(`Payment of ${inr2.format(amount)} recorded`)
+    setPayInv(null)
+    load()
   }
 
-  const guestName = (inv: Invoice) => {
-    const g = inv.booking?.guest
-    return g?.name || g?.full_name || "Unknown"
+  // ---------- create invoice ----------
+  async function openInvoice() {
+    setInvOpen(true)
+    setInv({ booking_id: "", extras: "", discount: "", due_date: localISO(), notes: "" })
+    setBookingExtras(0)
+    const hid = profile!.hotel_id
+    const [b, existing] = await Promise.all([
+      db.from("bookings").select("id, booking_number, guest_id, room_rate, total_nights, status, check_out_date, guest:guests(full_name), room:rooms(room_number)")
+        .eq("hotel_id", hid).in("status", ["pending", "confirmed", "checked_in", "checked_out"]).order("check_in_date", { ascending: false }).limit(300),
+      db.from("invoices").select("booking_id").eq("hotel_id", hid),
+    ])
+    if (b.error) toast.error("Bookings: " + b.error.message)
+    if (existing.error) toast.error("Invoices: " + existing.error.message)
+    const used = new Set((existing.data || []).map((x: any) => x.booking_id))
+    setBookings((b.data || []).filter((x: any) => !used.has(x.id)))
   }
 
-  const counts       = STATUSES.reduce((acc, s) => { acc[s] = s === "all" ? invoices.length : invoices.filter((i) => i.status === s).length; return acc }, {} as Record<string, number>)
-  const totalRevenue = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total_amount, 0)
-  const totalPending = invoices.filter((i) => i.status === "pending" || i.status === "partial").reduce((s, i) => s + (i.total_amount - (i.paid_amount || 0)), 0)
-  const paidCount    = counts.paid || 0
+  const selBooking = bookings.find((b) => b.id === inv.booking_id)
 
-  const filtered = invoices.filter((inv) => {
-    if (filter !== "all" && inv.status !== filter) return false
-    if (search) {
-      const q    = search.toLowerCase()
-      const name = guestName(inv).toLowerCase()
-      const num  = (inv.invoice_number || "").toLowerCase()
-      const room = (inv.booking?.room?.room_number || "").toLowerCase()
-      if (!name.includes(q) && !num.includes(q) && !room.includes(q)) return false
+  async function onPickBooking(id: string) {
+    setInv((f) => ({ ...f, booking_id: id }))
+    setBookingExtras(0)
+    if (!id) return
+    const { data, error } = await db.from("booking_extras").select("total_price").eq("booking_id", id)
+    if (error) return toast.error("Extras: " + error.message)
+    setBookingExtras((data || []).reduce((s: number, x: any) => s + Number(x.total_price), 0))
+  }
+
+  const gst = Number(settings?.gst_rate ?? 0)
+  const room = selBooking ? Number(selBooking.room_rate) * Number(selBooking.total_nights) : 0
+  const extras = Number(inv.extras) || 0
+  const discount = Number(inv.discount) || 0
+  const subtotal = round2(room + bookingExtras + extras)
+  const taxable = Math.max(subtotal - discount, 0)
+  const tax = round2((taxable * gst) / 100)
+  const total = round2(taxable + tax)
+
+  async function submitInvoice() {
+    if (!profile?.hotel_id || !selBooking) return toast.error("Select a booking")
+    if (discount > subtotal) return toast.error("Discount cannot exceed subtotal")
+    setSaving(true)
+    const prefix = settings?.invoice_prefix || "INV"
+    let lastErr: any = null
+    for (let i = 0; i < 3; i++) {
+      const suffix = Date.now().toString(36).slice(-3).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase()
+      const invoice_number = `${prefix}-${localISO().replace(/-/g, "").slice(2)}-${suffix}`
+      const { error } = await db.from("invoices").insert({
+        hotel_id: profile.hotel_id,
+        booking_id: selBooking.id,
+        guest_id: selBooking.guest_id,
+        invoice_number,
+        subtotal,
+        tax_amount: tax,
+        discount_amount: discount,
+        total_amount: total,
+        paid_amount: 0,
+        payment_status: "pending",
+        due_date: inv.due_date || null,
+        notes: inv.notes.trim() || null,
+        created_by: profile.id,
+      })
+      lastErr = error
+      if (!error) { toast.success(`Invoice ${invoice_number} created`); break }
+      if (error.code !== "23505") break
     }
-    return true
-  })
+    setSaving(false)
+    if (lastErr) return toast.error("Could not create invoice: " + lastErr.message)
+    setInvOpen(false)
+    load()
+  }
 
-  const p   = isMobile ? "12px" : "28px"
-  const gap = isMobile ? "10px" : "14px"
+  const canCreate = can(ACTIONS.CREATE_INVOICE)
 
-  const statCards = [
-    { label: "Total Revenue",  value: fmt(totalRevenue), Ico: IcoRevenue, accent: "#00b894", bg: "rgba(0,184,148,0.1)",   border: "rgba(0,184,148,0.22)"   },
-    { label: "Pending Amount", value: fmt(totalPending), Ico: IcoClock,   accent: "#fdcb6e", bg: "rgba(253,203,110,0.1)", border: "rgba(253,203,110,0.22)" },
-    { label: "Paid Invoices",  value: String(paidCount), Ico: IcoCheck,   accent: "#74b9ff", bg: "rgba(116,185,255,0.1)", border: "rgba(116,185,255,0.22)" },
-  ]
-
-  if (loading) return (
-    <div style={{ padding: p, overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-      <div className="skeleton" style={{ height: "56px", borderRadius: "0", marginBottom: "16px" }} />
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap, marginBottom: gap }}>
-        {[1,2,3].map((i) => <div key={i} className="skeleton" style={{ height: "90px", borderRadius: "12px" }} />)}
-      </div>
-      <div className="skeleton" style={{ height: "400px", borderRadius: "12px" }} />
+  const RowActions = ({ r }: { r: any }) => (
+    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+      {canCreate && balanceOf(r) > 0 && (r.payment_status === "pending" || r.payment_status === "partial") && (
+        <button className="btn btn-primary btn-sm" style={mobile ? { minHeight: 44 } : undefined} onClick={() => openPay(r)}>Record payment</button>
+      )}
+      <Link href={`/billing/${r.id}`} className="btn btn-secondary btn-sm" style={mobile ? { minHeight: 44 } : undefined}>View</Link>
     </div>
   )
 
   return (
-    <div style={{ overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-
-      {/* ── Topbar ── */}
-      <div style={{
-        position: "sticky", top: 0, height: "56px",
-        background: "rgba(10,10,15,0.88)",
-        backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
-        borderBottom: "1px solid rgba(255,255,255,0.065)",
-        zIndex: 50, display: "flex", alignItems: "center",
-        padding: isMobile ? "0 14px" : "0 28px",
-        gap: "8px", flexShrink: 0,
-      }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: isMobile ? "15px" : "16px", fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.3px" }}>
-            Billing
-          </div>
-          {!isMobile && (
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "1px" }}>
-              {invoices.length} invoices &middot; {counts.paid || 0} paid
-            </div>
-          )}
-        </div>
-        <button
-          onClick={fetchAll}
-          style={{ height: "32px", padding: "0 12px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "rgba(240,240,248,0.6)", fontSize: "12px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "all 150ms ease" }}
-          onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.09)";e.currentTarget.style.color="rgba(240,240,248,0.9)"}}
-          onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)";e.currentTarget.style.color="rgba(240,240,248,0.6)"}}
-        >
-          <IcoRefresh />{!isMobile && "Refresh"}
-        </button>
+    <PageShell
+      title="Billing"
+      subtitle={`${rows.length} invoices`}
+      actions={canCreate ? <button className="btn btn-primary" onClick={openInvoice}>{I.plus} New invoice</button> : null}
+    >
+      <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(3,1fr)", gap: 12, marginBottom: 16 }}>
+        <StatCard label="Total billed" value={inr.format(totals.billed)} icon={I.receipt} accent="var(--accent)" />
+        <StatCard label="Collected" value={inr.format(totals.collected)} icon={I.cash} accent="var(--green)"
+          sub={totals.billed ? `${Math.round((totals.collected / totals.billed) * 100)}% of billed` : undefined} />
+        <StatCard label="Outstanding" value={inr.format(totals.outstanding)} icon={I.clock} accent="var(--amber)" sub={`${rows.filter(isOverdue).length} overdue`} />
       </div>
 
-      {/* ── Page content ── */}
-      <div style={{ padding: p, maxWidth: "1400px", margin: "0 auto" }}>
+      <FilterBar>
+        <div className="filter-tabs" style={{ maxWidth: "100%" }}>
+          {TABS.map((t) => (
+            <button key={t} className={"filter-tab" + (tab === t ? " active" : "")} onClick={() => setTab(t)}>
+              {t === "all" ? "All" : PS[t].label}<span className="tab-count">{counts[t] || 0}</span>
+            </button>
+          ))}
+        </div>
+        <div className="search-wrap">
+          {I.search}
+          <input className="search-input" placeholder="Search invoice, guest or booking" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" />
+        </div>
+      </FilterBar>
 
-        {/* Stat cards */}
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap, marginBottom: gap }}>
-          {statCards.map((card) => {
-            const { Ico } = card
+      {loading ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 52 }} />)}
+        </div>
+      ) : loadError ? (
+        <EmptyState title="Could not load invoices" description={loadError} action={<button className="btn btn-secondary" onClick={load}>Retry</button>} />
+      ) : filtered.length === 0 ? (
+        <EmptyState icon={I.receipt} title={rows.length ? "No invoices match your filters" : "No invoices yet"}
+          description={rows.length ? "Try another status or search term." : "Create an invoice from a booking to start billing."}
+          action={!rows.length && canCreate ? <button className="btn btn-primary" onClick={openInvoice}>New invoice</button> : undefined} />
+      ) : mobile ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {filtered.map((r) => {
+            const m = PS[r.payment_status as PStatus] || { label: r.payment_status, tone: "gray" as PillTone }
             return (
-              <div key={card.label} style={{
-                background: "var(--bg-surface)", border: "1px solid var(--border)",
-                borderRadius: "12px", padding: isMobile ? "13px 14px" : "18px 20px",
-                position: "relative", overflow: "hidden",
-                transition: "border-color 150ms ease, transform 150ms ease",
-              }}
-                onMouseEnter={e=>{e.currentTarget.style.borderColor=card.border;e.currentTarget.style.transform="translateY(-1px)"}}
-                onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)";e.currentTarget.style.transform="translateY(0)"}}
-              >
-                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "2px", background: card.accent, borderRadius: "12px 12px 0 0", opacity: 0.8 }} />
-                <div style={{ position: "absolute", top: 0, right: 0, width: "70px", height: "70px", background: "radial-gradient(circle at top right," + card.bg + ",transparent 70%)", pointerEvents: "none" }} />
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-                  <div>
-                    <div style={{ fontSize: "10px", fontWeight: 600, color: "rgba(240,240,248,0.38)", textTransform: "uppercase", letterSpacing: "0.55px", marginBottom: "7px" }}>
-                      {card.label}
-                    </div>
-                    <div style={{ fontFamily: '"DM Mono",monospace', fontSize: isMobile ? "17px" : "22px", fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.5px", lineHeight: 1.1 }}>
-                      {card.value}
-                    </div>
-                  </div>
-                  <div style={{ width: "32px", height: "32px", borderRadius: "8px", background: card.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: card.accent }}>
-                    <Ico />
-                  </div>
+              <div key={r.id} className="panel" style={{ padding: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span className="mono" style={{ fontSize: 12, color: "var(--accent-light)" }}>{r.invoice_number}</span>
+                  <StatusPill tone={m.tone}>{m.label}</StatusPill>
                 </div>
+                <div style={{ fontWeight: 600, marginTop: 6 }}>{r.guest?.full_name || "Unknown guest"}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 12.5 }}>
+                  <span style={{ color: "var(--text-muted)" }}>Total</span><span className="mono">{inr.format(Number(r.total_amount))}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
+                  <span style={{ color: "var(--text-muted)" }}>Balance</span>
+                  <span className="mono" style={{ color: balanceOf(r) > 0 ? "var(--amber)" : "var(--green)" }}>{inr.format(balanceOf(r))}</span>
+                </div>
+                {isOverdue(r) && <div style={{ marginTop: 6 }}><StatusPill tone="red">Overdue since {fmtDate(r.due_date + "T00:00:00")}</StatusPill></div>}
+                <div style={{ marginTop: 10 }}><RowActions r={r} /></div>
               </div>
             )
           })}
         </div>
-
-        {/* Filter tabs */}
-        <div style={{ marginBottom: "14px", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-          <div style={{ display: "flex", gap: "3px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "10px", padding: "3px", width: "fit-content", minWidth: "100%" }}>
-            {STATUSES.map((s) => (
-              <button key={s} onClick={() => setFilter(s)} style={{
-                flexShrink: 0, height: "28px", padding: "0 11px",
-                borderRadius: "7px", border: "none",
-                fontSize: "12px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif',
-                cursor: "pointer", display: "flex", alignItems: "center", gap: "5px",
-                transition: "all 150ms ease",
-                background: filter === s ? "var(--bg-elevated)" : "transparent",
-                color: filter === s ? "var(--text-primary)" : "rgba(240,240,248,0.45)",
-                boxShadow: filter === s ? "0 1px 4px rgba(0,0,0,0.3)" : "none",
-              }}>
-                {s === "all" ? "All" : STATUS_META[s]?.label || s}
-                <span style={{ background: filter === s ? "rgba(108,92,231,0.2)" : "rgba(255,255,255,0.07)", color: filter === s ? "var(--accent-light)" : "rgba(240,240,248,0.35)", borderRadius: "99px", fontSize: "10px", fontWeight: 700, padding: "1px 6px" }}>
-                  {counts[s] || 0}
-                </span>
-              </button>
-            ))}
+      ) : (
+        <div className="panel">
+          <div className="table-wrapper">
+            <table className="data-table">
+              <thead><tr><th>Invoice</th><th>Guest</th><th>Booking</th><th>Issued</th><th>Due</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>Paid</th><th style={{ textAlign: "right" }}>Balance</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+              <tbody>
+                {filtered.map((r) => {
+                  const m = PS[r.payment_status as PStatus] || { label: r.payment_status, tone: "gray" as PillTone }
+                  return (
+                    <tr key={r.id}>
+                      <td><Link href={`/billing/${r.id}`} className="mono" style={{ color: "var(--accent-light)", fontSize: 12 }}>{r.invoice_number}</Link></td>
+                      <td>{r.guest?.full_name || "Unknown"}</td>
+                      <td className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>{r.booking?.booking_number || "-"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{fmtDate(r.issued_at)}</td>
+                      <td style={{ whiteSpace: "nowrap", color: isOverdue(r) ? "var(--red)" : undefined }}>{r.due_date ? fmtDate(r.due_date + "T00:00:00") : "-"}</td>
+                      <td className="mono" style={{ textAlign: "right" }}>{inr.format(Number(r.total_amount))}</td>
+                      <td className="mono" style={{ textAlign: "right", color: "var(--green)" }}>{inr.format(Number(r.paid_amount))}</td>
+                      <td className="mono" style={{ textAlign: "right", color: balanceOf(r) > 0 ? "var(--amber)" : "var(--text-muted)" }}>{inr.format(balanceOf(r))}</td>
+                      <td><StatusPill tone={isOverdue(r) ? "red" : m.tone}>{isOverdue(r) ? "Overdue" : m.label}</StatusPill></td>
+                      <td><RowActions r={r} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
-
-        {/* Search */}
-        <div style={{ position: "relative", display: "flex", alignItems: "center", marginBottom: "16px", maxWidth: isMobile ? "100%" : "360px" }}>
-          <span style={{ position: "absolute", left: "11px", color: "rgba(240,240,248,0.3)", display: "flex" }}><IcoSearch /></span>
-          <input
-            style={{ width: "100%", height: "36px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "9px", padding: "0 36px 0 34px", fontSize: "13px", fontFamily: '"DM Sans",sans-serif', color: "var(--text-primary)", outline: "none", transition: "border-color 150ms ease" }}
-            placeholder="Search by guest, invoice # or room..."
-            value={search} onChange={(e) => setSearch(e.target.value)}
-            onFocus={e=>{e.currentTarget.style.borderColor="rgba(108,92,231,0.5)"}}
-            onBlur={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.08)"}}
-          />
-          {search && (
-            <button onClick={() => setSearch("")} style={{ position: "absolute", right: "10px", background: "none", border: "none", color: "rgba(240,240,248,0.35)", cursor: "pointer", display: "flex", alignItems: "center", padding: "2px" }}>
-              <IcoX />
-            </button>
-          )}
-        </div>
-
-        {/* Empty */}
-        {filtered.length === 0 && (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", padding: "60px 24px", textAlign: "center" }}>
-            <div style={{ fontSize: "13px", color: "rgba(240,240,248,0.35)" }}>
-              {search ? "No invoices match your search" : filter !== "all" ? "No invoices with this status" : "Invoices are created automatically with bookings"}
-            </div>
-          </div>
-        )}
-
-        {/* ── Mobile Cards ── */}
-        {filtered.length > 0 && isMobile && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            {filtered.map((inv) => {
-              const meta    = STATUS_META[inv.status] || STATUS_META.pending
-              const name    = guestName(inv)
-              const balance = inv.total_amount - (inv.paid_amount || 0)
-              return (
-                <div key={inv.id}
-                  onClick={() => setViewInvoice(inv)}
-                  style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", padding: "13px 14px", position: "relative", overflow: "hidden", cursor: "pointer", transition: "border-color 150ms ease" }}
-                  onMouseEnter={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.13)"}}
-                  onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)"}}
-                >
-                  <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "2px", background: meta.color, borderRadius: "12px 12px 0 0", opacity: 0.8 }} />
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-                    <Avatar name={name} size={30} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
-                      <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "11px", color: "var(--accent-light)" }}>
-                        {inv.invoice_number || inv.id.slice(0, 8).toUpperCase()}
-                      </div>
-                    </div>
-                    <StatusPill status={inv.status} />
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-                    <div style={{ fontSize: "11px", color: "rgba(240,240,248,0.4)" }}>
-                      Room {inv.booking?.room?.room_number || "—"} &middot; {fmtDate(inv.created_at)}
-                    </div>
-                    <div style={{ textAlign: "right" }}>
-                      <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "14px", fontWeight: 700, color: "var(--text-primary)" }}>{fmt(inv.total_amount)}</div>
-                      {inv.status !== "paid" && balance > 0 && (
-                        <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "11px", color: "#fdcb6e" }}>Due: {fmt(balance)}</div>
-                      )}
-                    </div>
-                  </div>
-                  {(inv.status === "pending" || inv.status === "partial") && (
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setPayInvoice(inv); setPayForm({ amount: String(balance), mode: "cash", notes: "" }) }}
-                      style={{ marginTop: "10px", width: "100%", height: "30px", background: "rgba(0,184,148,0.1)", border: "1px solid rgba(0,184,148,0.25)", borderRadius: "7px", color: "#00b894", fontSize: "12px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px", transition: "all 130ms ease" }}
-                      onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,184,148,0.18)"}}
-                      onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,184,148,0.1)"}}
-                    >
-                      <IcoPay /> Record Payment
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {/* ── Desktop Table ── */}
-        {filtered.length > 0 && !isMobile && (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", overflow: "hidden" }}>
-            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                <thead>
-                  <tr style={{ background: "rgba(255,255,255,0.025)", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-                    {["Invoice #","Guest","Room","Date","Subtotal","Tax","Total","Paid","Status",""].map((h) => (
-                      <th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: "10px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.55px", whiteSpace: "nowrap" }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((inv) => {
-                    const name    = guestName(inv)
-                    const balance = inv.total_amount - (inv.paid_amount || 0)
-                    return (
-                      <tr key={inv.id}
-                        onClick={() => setViewInvoice(inv)}
-                        style={{ borderBottom: "1px solid rgba(255,255,255,0.04)", cursor: "pointer", transition: "background 120ms ease" }}
-                        onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.025)"}}
-                        onMouseLeave={e=>{e.currentTarget.style.background="transparent"}}
-                      >
-                        <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", fontWeight: 600, color: "var(--accent-light)" }}>
-                            {inv.invoice_number || inv.id.slice(0, 8).toUpperCase()}
-                          </span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                            <Avatar name={name} size={28} />
-                            <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--text-primary)", whiteSpace: "nowrap" }}>{name}</span>
-                          </div>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontWeight: 600, color: "var(--text-primary)", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "5px", padding: "2px 8px", fontSize: "12px" }}>
-                            {inv.booking?.room?.room_number || "—"}
-                          </span>
-                        </td>
-                        <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.45)" }}>{fmtDate(inv.created_at)}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.55)" }}>{fmt(inv.subtotal || inv.total_amount)}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.4)" }}>{fmt(inv.tax_amount || 0)}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontWeight: 600, color: "var(--text-primary)" }}>{fmt(inv.total_amount)}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: inv.status === "paid" ? "#00b894" : "rgba(240,240,248,0.55)" }}>{fmt(inv.paid_amount || 0)}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <StatusPill status={inv.status} />
-                        </td>
-                        <td style={{ padding: "12px 10px" }} onClick={(e) => e.stopPropagation()}>
-                          {(inv.status === "pending" || inv.status === "partial") && (
-                            <button
-                              onClick={() => { setPayInvoice(inv); setPayForm({ amount: String(balance), mode: "cash", notes: "" }) }}
-                              style={{ height: "26px", padding: "0 10px", background: "rgba(0,184,148,0.1)", border: "1px solid rgba(0,184,148,0.25)", borderRadius: "6px", color: "#00b894", fontSize: "11px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap", transition: "all 130ms ease" }}
-                              onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,184,148,0.2)"}}
-                              onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,184,148,0.1)"}}
-                            >
-                              <IcoPay /> Pay
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── Invoice Detail Modal ── */}
-      {viewInvoice && (
-        <Modal title="Invoice Details" wide onClose={() => setViewInvoice(null)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-              <div>
-                <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "18px", fontWeight: 700, color: "var(--accent-light)", letterSpacing: "-0.3px" }}>
-                  {viewInvoice.invoice_number || viewInvoice.id.slice(0, 8).toUpperCase()}
-                </div>
-                <div style={{ fontSize: "12px", color: "rgba(240,240,248,0.4)", marginTop: "2px" }}>
-                  Issued {fmtDate(viewInvoice.created_at)}
-                </div>
-              </div>
-              <StatusPill status={viewInvoice.status} />
-            </div>
-
-            <div style={{ height: "1px", background: "rgba(255,255,255,0.07)" }} />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: "10px", padding: "14px", border: "1px solid rgba(255,255,255,0.07)" }}>
-                <div style={{ fontSize: "9.5px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.55px", marginBottom: "9px" }}>Guest</div>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <Avatar name={guestName(viewInvoice)} size={32} />
-                  <div>
-                    <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}>{guestName(viewInvoice)}</div>
-                    {viewInvoice.booking?.guest?.phone && (
-                      <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "11px", color: "rgba(240,240,248,0.4)", marginTop: "2px" }}>{viewInvoice.booking.guest.phone}</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: "10px", padding: "14px", border: "1px solid rgba(255,255,255,0.07)" }}>
-                <div style={{ fontSize: "9.5px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.55px", marginBottom: "9px" }}>Stay</div>
-                <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "15px", fontWeight: 700, color: "var(--text-primary)" }}>
-                  Room {viewInvoice.booking?.room?.room_number || "—"}
-                </div>
-                {viewInvoice.booking && (
-                  <div style={{ fontSize: "12px", color: "rgba(240,240,248,0.4)", marginTop: "4px" }}>
-                    {fmtDate(viewInvoice.booking.check_in_date)} → {fmtDate(viewInvoice.booking.check_out_date)}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: "12px", padding: "16px", border: "1px solid rgba(255,255,255,0.07)" }}>
-              {[
-                { label: "Subtotal", value: fmt(viewInvoice.subtotal || viewInvoice.total_amount), dim: true,  bold: false },
-                { label: "Tax",      value: fmt(viewInvoice.tax_amount || 0),                       dim: true,  bold: false },
-                { label: "Total",    value: fmt(viewInvoice.total_amount),                          dim: false, bold: true  },
-                { label: "Paid",     value: fmt(viewInvoice.paid_amount || 0),                      dim: false, bold: false, color: "#00b894" },
-                { label: "Balance",  value: fmt(viewInvoice.total_amount - (viewInvoice.paid_amount || 0)), dim: false, bold: false, color: viewInvoice.status === "paid" ? "#00b894" : "#fdcb6e" },
-              ].map((row, idx) => (
-                <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderTop: idx > 0 ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
-                  <span style={{ fontSize: "13px", color: row.dim ? "rgba(240,240,248,0.45)" : "var(--text-primary)", fontWeight: row.bold ? 600 : 400 }}>
-                    {row.label}
-                  </span>
-                  <span style={{ fontFamily: '"DM Mono",monospace', fontSize: row.bold ? "16px" : "13px", fontWeight: row.bold ? 700 : 500, color: row.color || (row.dim ? "rgba(240,240,248,0.55)" : "var(--text-primary)") }}>
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {(viewInvoice.status === "pending" || viewInvoice.status === "partial") && (
-              <button
-                onClick={() => {
-                  const balance = viewInvoice.total_amount - (viewInvoice.paid_amount || 0)
-                  setPayInvoice(viewInvoice)
-                  setPayForm({ amount: String(balance), mode: "cash", notes: "" })
-                  setViewInvoice(null)
-                }}
-                style={{ height: "36px", padding: "0 16px", background: "rgba(0,184,148,0.12)", border: "1px solid rgba(0,184,148,0.3)", borderRadius: "9px", color: "#00b894", fontSize: "13px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "7px", transition: "all 150ms ease" }}
-                onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,184,148,0.2)"}}
-                onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,184,148,0.12)"}}
-              >
-                <IcoPay /> Record Payment
-              </button>
-            )}
-          </div>
-        </Modal>
       )}
 
-      {/* ── Record Payment Modal ── */}
-      {payInvoice && (
-        <Modal title={"Record Payment — " + (payInvoice.invoice_number || payInvoice.id.slice(0, 8).toUpperCase())} onClose={() => setPayInvoice(null)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ background: "rgba(108,92,231,0.08)", border: "1px solid rgba(108,92,231,0.2)", borderRadius: "12px", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ fontSize: "10px", fontWeight: 600, color: "rgba(240,240,248,0.38)", textTransform: "uppercase", letterSpacing: "0.55px" }}>Balance Due</div>
-                <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "20px", fontWeight: 700, color: "var(--accent-light)", marginTop: "2px" }}>
-                  {fmt(payInvoice.total_amount - (payInvoice.paid_amount || 0))}
-                </div>
+      {/* Record payment */}
+      <Modal
+        open={!!payInv}
+        onClose={() => setPayInv(null)}
+        title="Record payment"
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setPayInv(null)}>Cancel</button>
+            <button className="btn btn-primary" disabled={saving} onClick={submitPayment}>{saving ? "Saving..." : "Record payment"}</button>
+          </>
+        }
+      >
+        {payInv && (
+          <div style={{ display: "grid", gap: 14 }}>
+            <div className="panel" style={{ padding: 12, fontSize: 13 }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}><span className="mono" style={{ color: "var(--accent-light)" }}>{payInv.invoice_number}</span><span>{payInv.guest?.full_name}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, color: "var(--text-muted)" }}>
+                <span>Total {inr2.format(Number(payInv.total_amount))}</span><span>Paid {inr2.format(Number(payInv.paid_amount))}</span>
               </div>
-              <div style={{ textAlign: "right" }}>
-                <div style={{ fontSize: "10px", fontWeight: 600, color: "rgba(240,240,248,0.38)", textTransform: "uppercase", letterSpacing: "0.55px" }}>Total</div>
-                <div style={{ fontFamily: '"DM Mono",monospace', fontSize: "14px", fontWeight: 600, color: "rgba(240,240,248,0.55)", marginTop: "2px" }}>
-                  {fmt(payInvoice.total_amount)}
-                </div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontWeight: 600 }}>
+                <span>Balance due</span><span className="mono" style={{ color: "var(--amber)" }}>{inr2.format(balanceOf(payInv))}</span>
               </div>
             </div>
             <div className="form-group">
-              <label className="form-label">Amount (&#8377;) *</label>
-              <input className="form-input" style={{ fontFamily: '"DM Mono",monospace' }} type="number" placeholder="Enter amount"
-                value={payForm.amount} onChange={(e) => setPayForm((p) => ({ ...p, amount: e.target.value }))} />
+              <label className="form-label" htmlFor="pm-amt">Amount (INR)</label>
+              <input id="pm-amt" type="number" min={0} step="0.01" className="form-input" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
             </div>
             <div className="form-group">
-              <label className="form-label">Payment Mode</label>
-              <select className="form-select" value={payForm.mode} onChange={(e) => setPayForm((p) => ({ ...p, mode: e.target.value }))}>
-                {PAYMENT_MODES.map((m) => (
-                  <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1).replace("_", " ")}</option>
-                ))}
+              <label className="form-label" htmlFor="pm-mode">Payment mode</label>
+              <select id="pm-mode" className="form-select" value={pay.mode} onChange={(e) => setPay({ ...pay, mode: e.target.value })}>
+                {MODES.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}
               </select>
             </div>
+            {pay.mode !== "cash" && pay.mode !== "complimentary" && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="pm-txn">Transaction ID</label>
+                <input id="pm-txn" className="form-input" value={pay.txn} onChange={(e) => setPay({ ...pay, txn: e.target.value })} />
+              </div>
+            )}
             <div className="form-group">
-              <label className="form-label">Notes</label>
-              <textarea className="form-textarea" placeholder="Optional notes..."
-                value={payForm.notes} onChange={(e) => setPayForm((p) => ({ ...p, notes: e.target.value }))} />
+              <label className="form-label" htmlFor="pm-nt">Notes</label>
+              <input id="pm-nt" className="form-input" value={pay.notes} onChange={(e) => setPay({ ...pay, notes: e.target.value })} />
             </div>
           </div>
-          <div className="modal-footer">
-            <button className="btn btn-secondary" onClick={() => setPayInvoice(null)}>Cancel</button>
-            <button
-              onClick={recordPayment} disabled={saving}
-              style={{ height: "34px", padding: "0 16px", background: "rgba(0,184,148,0.15)", border: "1px solid rgba(0,184,148,0.3)", borderRadius: "8px", color: "#00b894", fontSize: "13px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "all 150ms ease" }}
-              onMouseEnter={e=>{e.currentTarget.style.background="rgba(0,184,148,0.25)"}}
-              onMouseLeave={e=>{e.currentTarget.style.background="rgba(0,184,148,0.15)"}}
-            >
-              {saving ? "Recording..." : "Record Payment"}
-            </button>
-          </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
 
+      {/* Create invoice */}
+      <Modal
+        open={invOpen}
+        onClose={() => setInvOpen(false)}
+        title="New invoice"
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setInvOpen(false)}>Cancel</button>
+            <button className="btn btn-primary" disabled={saving || !selBooking} onClick={submitInvoice}>{saving ? "Saving..." : "Create invoice"}</button>
+          </>
+        }
+      >
+        <div style={{ display: "grid", gap: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="iv-bk">Booking (without an invoice)</label>
+            <select id="iv-bk" className="form-select" value={inv.booking_id} onChange={(e) => onPickBooking(e.target.value)}>
+              <option value="">Select booking</option>
+              {bookings.map((b) => <option key={b.id} value={b.id}>{b.booking_number} - {b.guest?.full_name} - Room {b.room?.room_number}</option>)}
+            </select>
+            {bookings.length === 0 && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>All bookings already have invoices.</span>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="iv-ex">Additional charges</label>
+              <input id="iv-ex" type="number" min={0} className="form-input" value={inv.extras} onChange={(e) => setInv({ ...inv, extras: e.target.value })} />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="iv-di">Discount</label>
+              <input id="iv-di" type="number" min={0} className="form-input" value={inv.discount} onChange={(e) => setInv({ ...inv, discount: e.target.value })} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="iv-due">Due date</label>
+            <input id="iv-due" type="date" className="form-input" value={inv.due_date} onChange={(e) => setInv({ ...inv, due_date: e.target.value })} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="iv-nt">Notes</label>
+            <input id="iv-nt" className="form-input" value={inv.notes} onChange={(e) => setInv({ ...inv, notes: e.target.value })} />
+          </div>
+          <div className="panel" style={{ padding: 12, fontSize: 13, display: "grid", gap: 6 }}>
+            {selBooking && <Row l={`Room (${selBooking.total_nights} nights x ${inr.format(Number(selBooking.room_rate))})`} v={inr2.format(room)} />}
+            {bookingExtras > 0 && <Row l="Booking extras" v={inr2.format(bookingExtras)} />}
+            {extras > 0 && <Row l="Additional charges" v={inr2.format(extras)} />}
+            {discount > 0 && <Row l="Discount" v={"-" + inr2.format(discount)} />}
+            <Row l={`GST (${gst}%)`} v={inr2.format(tax)} />
+            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}><Row l="Total" v={inr2.format(total)} bold /></div>
+          </div>
+        </div>
+      </Modal>
+    </PageShell>
+  )
+}
+
+function Row({ l, v, bold }: { l: string; v: string; bold?: boolean }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: bold ? 600 : 400, color: bold ? "var(--text-primary)" : "var(--text-secondary)" }}>
+      <span>{l}</span><span className="mono">{v}</span>
     </div>
   )
 }

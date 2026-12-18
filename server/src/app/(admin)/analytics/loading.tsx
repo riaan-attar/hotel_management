@@ -1,21 +1,15 @@
-import { Skeleton } from "@/components/ui/skeleton";
-
 export default function AnalyticsLoading() {
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Skeleton className="h-8 w-32" />
-        <Skeleton className="h-4 w-64" />
+    <div style={{ width: "100%" }} aria-busy="true">
+      <div style={{ height: 60, borderBottom: "1px solid var(--border)", padding: "12px 28px" }}>
+        <div className="skeleton" style={{ height: 20, width: 160 }} />
       </div>
-      <div className="grid grid-cols-3 gap-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <Skeleton className="h-80 rounded-xl" />
-        <Skeleton className="h-80 rounded-xl" />
+      <div style={{ padding: "20px 28px", display: "grid", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14 }}>
+          {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton" style={{ height: 104, borderRadius: 12 }} />)}
+        </div>
+        <div className="skeleton" style={{ height: 320, borderRadius: 12 }} />
       </div>
     </div>
-  );
+  )
 }

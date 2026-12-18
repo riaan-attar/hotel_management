@@ -1,99 +1,90 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
+import { createClient } from "@/lib/supabase/client"
+import { useAuth } from "@/contexts/AuthContext"
+import { usePermissions } from "@/hooks/usePermissions"
+import { ACTIONS } from "@/config/permissions"
+import { EmptyState, FilterBar, PageShell, Panel, StatCard, StatusPill } from "@/components/admin"
 
-const fmtDate = (d: string) =>
-  new Date(d).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+const db = createClient() as any
 
-const fmtDateShort = (d: string) =>
-  new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-
-const toDateStr = (d: Date) => d.toISOString().split("T")[0]
-
-const STATUSES = ["present", "absent", "half_day", "late", "leave"]
-
-const STATUS_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  present:  { label: "Present",  color: "#00b894", bg: "rgba(0,184,148,0.12)",   border: "rgba(0,184,148,0.28)"   },
-  absent:   { label: "Absent",   color: "#e17055", bg: "rgba(225,112,85,0.12)",  border: "rgba(225,112,85,0.28)"  },
-  half_day: { label: "Half Day", color: "#fdcb6e", bg: "rgba(253,203,110,0.12)", border: "rgba(253,203,110,0.28)" },
-  late:     { label: "Late",     color: "#fdcb6e", bg: "rgba(253,203,110,0.12)", border: "rgba(253,203,110,0.28)" },
-  leave:    { label: "On Leave", color: "#74b9ff", bg: "rgba(116,185,255,0.12)", border: "rgba(116,185,255,0.28)" },
+const pad = (n: number) => String(n).padStart(2, "0")
+const ymd = (d: Date) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+const parseYmd = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d) }
+const addDays = (s: string, n: number) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d) }
+const fmtLong = (s: string) => parseYmd(s).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+const fmtMonth = (s: string) => parseYmd(s).toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+const monthBounds = (s: string) => {
+  const d = parseYmd(s)
+  return { start: ymd(new Date(d.getFullYear(), d.getMonth(), 1)), end: ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)) }
+}
+const timeVal = (iso: string | null) => {
+  if (!iso) return ""
+  const d = new Date(iso)
+  return pad(d.getHours()) + ":" + pad(d.getMinutes())
+}
+const combine = (date: string, time: string) => {
+  if (!time) return null
+  const [h, m] = time.split(":").map(Number)
+  const d = parseYmd(date)
+  d.setHours(h, m, 0, 0)
+  return d.toISOString()
+}
+const csvCell = (v: unknown) => {
+  const s = v == null ? "" : String(v)
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
 }
 
-const avatarColors = [
-  ["#6c5ce7","#a29bfe"],["#00b894","#55efc4"],["#74b9ff","#0984e3"],
-  ["#fdcb6e","#e17055"],["#fd79a8","#e84393"],["#a29bfe","#6c5ce7"],
-]
-function avatarColor(name: string) {
+type Status = "present" | "absent" | "half_day" | "leave" | "holiday"
+const STATUSES: Status[] = ["present", "absent", "half_day", "leave", "holiday"]
+const META: Record<Status, { label: string; short: string; tone: "green" | "red" | "amber" | "blue" | "gray"; color: string }> = {
+  present: { label: "Present", short: "P", tone: "green", color: "var(--green)" },
+  absent: { label: "Absent", short: "A", tone: "red", color: "var(--red)" },
+  half_day: { label: "Half day", short: "HD", tone: "amber", color: "var(--amber)" },
+  leave: { label: "Leave", short: "L", tone: "blue", color: "var(--blue)" },
+  holiday: { label: "Holiday", short: "H", tone: "gray", color: "var(--text-muted)" },
+}
+
+type Counts = Record<Status, number>
+interface StaffRow { id: string; full_name: string; employee_code: string; role: string; department: string | null; is_active: boolean }
+interface AttRow { id?: string; staff_id: string; date: string; status: Status; check_in: string | null; check_out: string | null; notes: string | null }
+
+const IcoChevL = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9 2.5L4.5 7 9 11.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+const IcoChevR = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5 2.5L9.5 7 5 11.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+const IcoDownload = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v8M3.5 6.5L7 10l3.5-3.5M2 12.5h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+const IcoCheckAll = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1.5 7.5l3 3 5-6M7.5 10.5l1 .5 4-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+const IcoSearch = () => <svg className="search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+const IcoClock = () => <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="currentColor" strokeWidth="1.5" /><path d="M9 5v4l2.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+
+const AV = ["#6c5ce7", "#00b894", "#0984e3", "#e17055", "#e84393", "#a29bfe"]
+function Av({ name }: { name: string }) {
   let h = 0
   for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return avatarColors[Math.abs(h) % avatarColors.length]
-}
-function Avatar({ name, size = 38 }: { name: string; size?: number }) {
-  const [from, to] = avatarColor(name)
-  const initials = name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: "50%",
-      background: "linear-gradient(135deg, " + from + ", " + to + ")",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      fontSize: size * 0.36 + "px", fontWeight: 700, color: "#fff", flexShrink: 0,
-    }}>{initials}</div>
-  )
-}
-
-// ── SVG Icons ──────────────────────────────────────────────────────────────────
-const IcoRefresh = () => (
-  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-    <path d="M11.5 2A6 6 0 106.5 1" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-    <path d="M6.5 1L9 3.5M6.5 1L4 3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoCheck = () => (
-  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-    <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" strokeWidth="1.6"/>
-    <path d="M3.5 6.5l2.5 2.5 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoLeft = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-    <path d="M9 3L5 7l4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoRight = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-    <path d="M5 3l4 4-4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-
-interface Staff {
-  id: string
-  name?: string | null
-  full_name?: string | null
-  role?: string | null
-  is_active?: boolean | null
-}
-
-interface AttendanceRecord {
-  id?: string
-  staff_id: string
-  date: string
-  status: string
-  notes?: string | null
+  const c = AV[Math.abs(h) % AV.length]
+  const ini = name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase()
+  return <div className="avatar avatar-lg" style={{ background: c + "26", color: c, border: "1px solid " + c + "55" }}>{ini}</div>
 }
 
 export default function AttendanceClient() {
-  const db = createClient() as any
+  const { profile } = useAuth()
+  const { can } = usePermissions()
+  const canMark = can(ACTIONS.MARK_ATTENDANCE)
+  const canExport = can(ACTIONS.EXPORT_ATTENDANCE)
 
-  const [staff, setStaff]               = useState<Staff[]>([])
-  const [isMobile, setIsMobile]         = useState(false)
-  const [attendance, setAttendance]     = useState<Record<string, AttendanceRecord>>({})
-  const [loading, setLoading]           = useState(true)
-  const [saving, setSaving]             = useState<string | null>(null)
-  const [selectedDate, setSelectedDate] = useState<string>(toDateStr(new Date()))
-  const [bulkMarking, setBulkMarking]   = useState(false)
+  const todayStr = useMemo(() => ymd(new Date()), [])
+  const [date, setDate] = useState(todayStr)
+  const [view, setView] = useState<"daily" | "monthly">("daily")
+  const [isMobile, setIsMobile] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [staff, setStaff] = useState<StaffRow[]>([])
+  const [records, setRecords] = useState<AttRow[]>([]) // daily: this date; monthly: whole month
+  const [busy, setBusy] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [search, setSearch] = useState("")
+  const [deptFilter, setDeptFilter] = useState("all")
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -102,323 +93,384 @@ export default function AttendanceClient() {
     return () => window.removeEventListener("resize", check)
   }, [])
 
-  useEffect(() => { fetchAll() }, [selectedDate])
+  const { start: mStart, end: mEnd } = useMemo(() => monthBounds(date), [date])
+  const rangeFrom = view === "monthly" ? mStart : date
+  const rangeTo = view === "monthly" ? mEnd : date
 
-  async function fetchAll() {
+  const load = useCallback(async () => {
+    if (!profile?.hotel_id) return
     setLoading(true)
     try {
-      const [{ data: staffData }, { data: attData }] = await Promise.all([
-        db.from("staff").select("id, name, full_name, role, is_active").eq("is_active", true).order("name"),
-        db.from("attendance").select("id, staff_id, date, status, notes").eq("date", selectedDate),
+      const [s, a] = await Promise.all([
+        db.from("staff").select("id, full_name, employee_code, role, department, is_active").eq("hotel_id", profile.hotel_id).eq("is_active", true).order("full_name"),
+        db.from("attendance").select("id, staff_id, date, status, check_in, check_out, notes").eq("hotel_id", profile.hotel_id).gte("date", rangeFrom).lte("date", rangeTo).limit(5000),
       ])
-      setStaff((staffData as Staff[]) || [])
-      const map: Record<string, AttendanceRecord> = {}
-      for (const rec of (attData as AttendanceRecord[]) || []) {
-        map[rec.staff_id] = rec
-      }
-      setAttendance(map)
-    } catch { toast.error("Failed to load attendance") }
-    finally { setLoading(false) }
+      if (s.error) toast.error("Could not load staff: " + s.error.message)
+      if (a.error) toast.error("Could not load attendance: " + a.error.message)
+      setStaff((s.data as StaffRow[]) || [])
+      setRecords((a.data as AttRow[]) || [])
+    } catch (e: any) {
+      toast.error("Failed to load attendance: " + (e?.message || "unknown error"))
+    } finally {
+      setLoading(false)
+    }
+  }, [profile?.hotel_id, rangeFrom, rangeTo])
+
+  useEffect(() => { load() }, [load])
+
+  const departments = useMemo(() => Array.from(new Set(staff.map((s) => s.department).filter(Boolean) as string[])).sort(), [staff])
+
+  const visibleStaff = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return staff.filter((s) => {
+      if (deptFilter !== "all" && s.department !== deptFilter) return false
+      if (!q) return true
+      return s.full_name.toLowerCase().includes(q) || s.employee_code.toLowerCase().includes(q)
+    })
+  }, [staff, search, deptFilter])
+
+  const dayMap = useMemo(() => {
+    const m: Record<string, AttRow> = {}
+    records.filter((r) => r.date === date).forEach((r) => { m[r.staff_id] = r })
+    return m
+  }, [records, date])
+
+  const summary = useMemo(() => {
+    const c: Counts = { present: 0, absent: 0, half_day: 0, leave: 0, holiday: 0 }
+    staff.forEach((s) => { const r = dayMap[s.id]; if (r) c[r.status] += 1 })
+    const marked = Object.values(c).reduce((a, b) => a + b, 0)
+    return { ...c, notMarked: staff.length - marked }
+  }, [staff, dayMap])
+
+  const monthly = useMemo(() => {
+    const by: Record<string, Counts> = {}
+    records.forEach((r) => { (by[r.staff_id] ||= { present: 0, absent: 0, half_day: 0, leave: 0, holiday: 0 })[r.status]++ })
+    const days = parseYmd(mEnd).getDate()
+    return visibleStaff.map((s) => {
+      const c: Counts = by[s.id] || { present: 0, absent: 0, half_day: 0, leave: 0, holiday: 0 }
+      const worked = c.present + c.half_day * 0.5
+      const marked = c.present + c.absent + c.half_day + c.leave + c.holiday
+      return { staff: s, ...c, worked, marked, days }
+    })
+  }, [records, visibleStaff, mEnd])
+
+  // upsert a single staff/date record
+  const upsertOne = async (staffId: string, patch: Partial<AttRow> & { status: Status }) => {
+    if (!profile?.hotel_id) return false
+    const payload = {
+      hotel_id: profile.hotel_id, staff_id: staffId, date, marked_by: profile.id,
+      check_in: null as string | null, check_out: null as string | null, notes: null as string | null,
+      ...patch,
+    }
+    const { error } = await db.from("attendance").upsert(payload, { onConflict: "hotel_id,staff_id,date" })
+    if (error) { toast.error("Could not save attendance: " + error.message); return false }
+    return true
   }
 
-  async function markStatus(staffId: string, status: string) {
-    setSaving(staffId)
-    try {
-      const existing = attendance[staffId]
-      if (existing?.id) {
-        const { error } = await db.from("attendance").update({ status }).eq("id", existing.id)
-        if (error) throw error
-      } else {
-        const { error } = await db.from("attendance").insert({ staff_id: staffId, date: selectedDate, status })
-        if (error) throw error
-      }
-      setAttendance((prev) => ({
-        ...prev,
-        [staffId]: { ...prev[staffId], staff_id: staffId, date: selectedDate, status },
-      }))
-      const sName = staffName(staff.find((s) => s.id === staffId))
-      toast.success(sName + " marked " + (STATUS_META[status]?.label || status))
-    } catch { toast.error("Failed to mark attendance") }
-    finally { setSaving(null) }
+  const setStatus = async (s: StaffRow, status: Status) => {
+    if (!canMark) return
+    const existing = dayMap[s.id]
+    if (existing?.status === status) return
+    setBusy(s.id)
+    const keepTimes = status === "present" || status === "half_day"
+    const nowIso = date === todayStr ? new Date().toISOString() : combine(date, "09:00")
+    const ok = await upsertOne(s.id, {
+      status,
+      check_in: keepTimes ? existing?.check_in ?? nowIso : null,
+      check_out: keepTimes ? existing?.check_out ?? null : null,
+      notes: existing?.notes ?? null,
+    })
+    setBusy(null)
+    if (ok) load()
   }
 
-  async function markAllPresent() {
-    if (staff.length === 0) return
-    setBulkMarking(true)
-    try {
-      const toInsert: any[] = []
-      const toUpdate: { id: string; status: string }[] = []
-      for (const s of staff) {
-        const existing = attendance[s.id]
-        if (existing?.id) { toUpdate.push({ id: existing.id, status: "present" }) }
-        else { toInsert.push({ staff_id: s.id, date: selectedDate, status: "present" }) }
-      }
-      if (toInsert.length > 0) {
-        const { error } = await db.from("attendance").insert(toInsert)
-        if (error) throw error
-      }
-      for (const upd of toUpdate) {
-        await db.from("attendance").update({ status: upd.status }).eq("id", upd.id)
-      }
-      const updated: Record<string, AttendanceRecord> = { ...attendance }
-      for (const s of staff) {
-        updated[s.id] = { ...updated[s.id], staff_id: s.id, date: selectedDate, status: "present" }
-      }
-      setAttendance(updated)
-      toast.success("All " + staff.length + " staff marked present")
-    } catch { toast.error("Failed to bulk mark attendance") }
-    finally { setBulkMarking(false) }
+  const setTime = async (s: StaffRow, field: "check_in" | "check_out", time: string) => {
+    const existing = dayMap[s.id]
+    if (!canMark || !existing) return
+    setBusy(s.id)
+    const ok = await upsertOne(s.id, {
+      status: existing.status,
+      check_in: field === "check_in" ? combine(date, time) : existing.check_in,
+      check_out: field === "check_out" ? combine(date, time) : existing.check_out,
+      notes: existing.notes,
+    })
+    setBusy(null)
+    if (ok) load()
   }
 
-  function shiftDate(delta: number) {
-    const d = new Date(selectedDate)
-    d.setDate(d.getDate() + delta)
-    setSelectedDate(toDateStr(d))
+  const checkOutNow = async (s: StaffRow) => {
+    const existing = dayMap[s.id]
+    if (!canMark || !existing) return
+    setBusy(s.id)
+    const ok = await upsertOne(s.id, { status: existing.status, check_in: existing.check_in, check_out: new Date().toISOString(), notes: existing.notes })
+    setBusy(null)
+    if (ok) { toast.success(s.full_name + " checked out"); load() }
   }
 
-  const staffName = (s?: Staff | null) => s?.name || s?.full_name || "Unknown"
-  const isToday = selectedDate === toDateStr(new Date())
+  const markAllPresent = async () => {
+    if (!profile?.hotel_id || !canMark) return
+    const targets = visibleStaff.filter((s) => !dayMap[s.id])
+    if (!targets.length) return toast("Everyone is already marked")
+    setBulkBusy(true)
+    const nowIso = date === todayStr ? new Date().toISOString() : combine(date, "09:00")
+    const { error } = await db.from("attendance").upsert(
+      targets.map((s) => ({ hotel_id: profile.hotel_id, staff_id: s.id, date, status: "present", check_in: nowIso, marked_by: profile.id })),
+      { onConflict: "hotel_id,staff_id,date" }
+    )
+    setBulkBusy(false)
+    if (error) return toast.error("Could not mark attendance: " + error.message)
+    toast.success("Marked " + targets.length + " staff present")
+    load()
+  }
 
-  const counts = STATUSES.reduce((acc, s) => {
-    acc[s] = Object.values(attendance).filter((a) => a.status === s).length
-    return acc
-  }, {} as Record<string, number>)
-  const unmarked = Math.max(0, staff.length - Object.keys(attendance).length)
+  const exportCsv = () => {
+    if (!canExport) return
+    if (!monthly.length) return toast.error("Nothing to export")
+    const head = ["Employee code", "Name", "Department", "Present", "Half day", "Absent", "Leave", "Holiday", "Days worked", "Days marked"]
+    const lines = [head.join(",")].concat(
+      monthly.map((m) => [m.staff.employee_code, m.staff.full_name, m.staff.department || "", m.present, m.half_day, m.absent, m.leave, m.holiday, m.worked, m.marked].map(csvCell).join(","))
+    )
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "attendance_" + mStart.slice(0, 7) + ".csv"
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success("Exported " + fmtMonth(date))
+  }
 
-  const p   = isMobile ? "12px" : "28px"
-  const gap = isMobile ? "10px" : "14px"
+  const nav = (dir: -1 | 1) => {
+    if (view === "daily") setDate(addDays(date, dir))
+    else { const d = parseYmd(date); d.setMonth(d.getMonth() + dir, 1); setDate(ymd(d)) }
+  }
 
-  if (loading) return (
-    <div style={{ padding: p, overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-      <div className="skeleton" style={{ height: "56px", borderRadius: "0", marginBottom: "16px" }} />
-      <div className="skeleton" style={{ height: "90px", borderRadius: "12px", marginBottom: "16px" }} />
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fill,minmax(280px,1fr))", gap }}>
-        {[1,2,3,4,5,6].map((i) => <div key={i} className="skeleton" style={{ height: "130px", borderRadius: "12px" }} />)}
-      </div>
-    </div>
-  )
-
-  return (
-    <div style={{ overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-
-      {/* ── Topbar ── */}
-      <div style={{
-        position: "sticky", top: 0, height: "56px",
-        background: "rgba(10,10,15,0.88)",
-        backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
-        borderBottom: "1px solid rgba(255,255,255,0.065)",
-        zIndex: 50, display: "flex", alignItems: "center",
-        padding: isMobile ? "0 14px" : "0 28px",
-        gap: "8px", flexShrink: 0,
-      }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: isMobile ? "15px" : "16px", fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.3px" }}>Attendance</div>
-          {!isMobile && <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "1px" }}>{staff.length} active staff</div>}
-        </div>
-        <button onClick={fetchAll}
-          style={{ height: "32px", padding: "0 12px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "rgba(240,240,248,0.6)", fontSize: "12px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "all 150ms ease" }}
-          onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.09)";e.currentTarget.style.color="rgba(240,240,248,0.9)"}}
-          onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)";e.currentTarget.style.color="rgba(240,240,248,0.6)"}}
-        >
-          <IcoRefresh />{!isMobile && "Refresh"}
-        </button>
-        <button
-          onClick={markAllPresent} disabled={bulkMarking}
-          style={{ height: "32px", padding: "0 14px", background: "var(--accent)", border: "none", borderRadius: "8px", color: "#fff", fontSize: "12px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", boxShadow: "0 0 18px rgba(108,92,231,0.3)", transition: "all 150ms ease", letterSpacing: "-0.1px", opacity: bulkMarking ? 0.7 : 1 }}
-          onMouseEnter={e=>{e.currentTarget.style.background="#7d6ff0"}}
-          onMouseLeave={e=>{e.currentTarget.style.background="var(--accent)"}}
-        >
-          <IcoCheck />{isMobile ? "" : bulkMarking ? "Marking..." : "All Present"}
-        </button>
-      </div>
-
-      <div style={{ padding: p, maxWidth: "1400px", margin: "0 auto" }}>
-
-        {/* ── Date Navigator ── */}
-        <div style={{
-          background: "var(--bg-surface)", border: "1px solid var(--border)",
-          borderRadius: "12px", padding: isMobile ? "12px" : "16px 20px",
-          marginBottom: gap,
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", justifyContent: "space-between", marginBottom: isMobile ? "10px" : "0" }}>
+  const statusButtons = (s: StaffRow) => {
+    const cur = dayMap[s.id]?.status
+    return (
+      <div role="group" aria-label={"Attendance status for " + s.full_name} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        {STATUSES.map((st) => {
+          const active = cur === st
+          const m = META[st]
+          return (
             <button
-              onClick={() => shiftDate(-1)}
-              style={{ width: "32px", height: "32px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "rgba(240,240,248,0.6)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 150ms ease" }}
-              onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.09)"}}
-              onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)"}}
+              key={st}
+              type="button"
+              aria-pressed={active}
+              disabled={!canMark || busy === s.id}
+              onClick={() => setStatus(s, st)}
+              title={m.label}
+              style={{
+                minHeight: isMobile ? 44 : 32, minWidth: isMobile ? 44 : 38, padding: "0 10px", borderRadius: 8, cursor: canMark ? "pointer" : "default",
+                fontSize: 12, fontWeight: 600, fontFamily: "inherit",
+                border: "1px solid " + (active ? m.color : "var(--border)"),
+                background: active ? "rgba(255,255,255,0.08)" : "transparent",
+                color: active ? m.color : "var(--text-secondary)",
+                opacity: busy === s.id ? 0.5 : 1,
+              }}
             >
-              <IcoLeft />
+              {isMobile ? m.short : m.label}
             </button>
+          )
+        })}
+      </div>
+    )
+  }
 
-            <div style={{ textAlign: "center", flex: 1 }}>
-              <div style={{ fontSize: isMobile ? "13px" : "15px", fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.3 }}>
-                {isMobile ? fmtDateShort(selectedDate) : fmtDate(selectedDate)}
-              </div>
-              {isToday && (
-                <span style={{ display: "inline-block", marginTop: "4px", fontSize: "10px", fontWeight: 600, color: "#00b894", background: "rgba(0,184,148,0.1)", border: "1px solid rgba(0,184,148,0.25)", borderRadius: "99px", padding: "1px 8px" }}>
-                  Today
-                </span>
-              )}
-            </div>
-
-            <button
-              onClick={() => shiftDate(1)} disabled={isToday}
-              style={{ width: "32px", height: "32px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: isToday ? "rgba(240,240,248,0.2)" : "rgba(240,240,248,0.6)", cursor: isToday ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 150ms ease" }}
-              onMouseEnter={e=>{if(!isToday)e.currentTarget.style.background="rgba(255,255,255,0.09)"}}
-              onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)"}}
-            >
-              <IcoRight />
-            </button>
-          </div>
-
-          <div style={{ display: "flex", gap: "6px", alignItems: "center", justifyContent: "center", marginTop: isMobile ? "0" : "10px" }}>
-            <input
-              type="date" value={selectedDate} max={toDateStr(new Date())}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontFamily: '"DM Mono",monospace', color: "var(--text-primary)", outline: "none", cursor: "pointer", flex: isMobile ? 1 : "none" }}
-            />
-            {!isToday && (
-              <button
-                onClick={() => setSelectedDate(toDateStr(new Date()))}
-                style={{ height: "32px", padding: "0 12px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "rgba(240,240,248,0.6)", fontSize: "12px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", transition: "all 150ms ease", whiteSpace: "nowrap" }}
-                onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.09)"}}
-                onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)"}}
-              >
-                Today
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* ── Summary Strip ── */}
-        <div style={{ display: "flex", gap: "8px", marginBottom: gap, overflowX: "auto", flexWrap: "nowrap", WebkitOverflowScrolling: "touch", paddingBottom: "4px" }}>
-          {[
-            { key: "present",  label: "Present",  val: counts.present  || 0, color: "#00b894" },
-            { key: "absent",   label: "Absent",   val: counts.absent   || 0, color: "#e17055" },
-            { key: "half_day", label: "Half Day", val: counts.half_day || 0, color: "#fdcb6e" },
-            { key: "late",     label: "Late",     val: counts.late     || 0, color: "#fdcb6e" },
-            { key: "leave",    label: "Leave",    val: counts.leave    || 0, color: "#74b9ff" },
-            { key: "unmarked", label: "Unmarked", val: unmarked,             color: "rgba(240,240,248,0.3)" },
-            { key: "total",    label: "Total",    val: staff.length,         color: "var(--text-primary)" },
-          ].map((item) => (
-            <div key={item.key} style={{
-              flexShrink: 0,
-              background: "var(--bg-surface)", border: "1px solid var(--border)",
-              borderRadius: "12px", padding: isMobile ? "10px 12px" : "12px 18px",
-              display: "flex", flexDirection: "column", alignItems: "center", gap: "3px",
-              minWidth: isMobile ? "66px" : "82px",
-            }}>
-              <div style={{ fontFamily: '"DM Mono",monospace', fontSize: isMobile ? "18px" : "22px", fontWeight: 700, color: item.color, lineHeight: 1 }}>
-                {item.val}
-              </div>
-              <div style={{ fontSize: "9.5px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>
-                {item.label}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* ── Staff Grid ── */}
-        {staff.length === 0 ? (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", padding: "60px 24px", textAlign: "center" }}>
-            <div style={{ fontSize: "13px", color: "rgba(240,240,248,0.35)" }}>No active staff — add staff members to track attendance</div>
-          </div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fill,minmax(280px,1fr))", gap }}>
-            {staff.map((s) => {
-              const rec           = attendance[s.id]
-              const currentStatus = rec?.status || null
-              const isSaving      = saving === s.id
-              const name          = staffName(s)
-              const meta          = currentStatus ? STATUS_META[currentStatus] : null
-
-              return (
-                <div key={s.id} style={{
-                  background: "var(--bg-surface)", border: "1px solid rgba(255,255,255,0.07)",
-                  borderRadius: "12px", padding: isMobile ? "13px 14px" : "16px 18px",
-                  position: "relative", overflow: "hidden",
-                  transition: "border-color 150ms ease",
-                }}
-                  onMouseEnter={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.13)"}}
-                  onMouseLeave={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.07)"}}
-                >
-                  {/* Top accent bar based on status */}
-                  <div style={{
-                    position: "absolute", top: 0, left: 0, right: 0, height: "2.5px",
-                    background: meta ? meta.color : "rgba(255,255,255,0.06)",
-                    borderRadius: "12px 12px 0 0",
-                  }} />
-
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
-                    <Avatar name={name} size={isMobile ? 34 : 38} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: isMobile ? "13px" : "14px", fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {name}
-                      </div>
-                      <div style={{ fontSize: "11px", color: "rgba(240,240,248,0.4)", textTransform: "capitalize", marginTop: "1px" }}>
-                        {(s.role || "other").replace("_", " ")}
-                      </div>
-                    </div>
-                    <span style={{
-                      flexShrink: 0,
-                      fontSize: "10px", fontWeight: 600, padding: "2px 8px", borderRadius: "99px",
-                      color: meta ? meta.color : "rgba(240,240,248,0.3)",
-                      background: meta ? meta.bg : "rgba(255,255,255,0.05)",
-                      border: "1px solid " + (meta ? meta.border : "rgba(255,255,255,0.08)"),
-                      whiteSpace: "nowrap",
-                    }}>
-                      {meta ? meta.label : "Unmarked"}
-                    </span>
-                  </div>
-
-                  <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
-                    {STATUSES.map((status) => {
-                      const sm = STATUS_META[status]
-                      const isActive = currentStatus === status
-                      return (
-                        <button
-                          key={status}
-                          disabled={isSaving}
-                          onClick={() => markStatus(s.id, status)}
-                          style={{
-                            padding: isMobile ? "4px 8px" : "5px 10px",
-                            borderRadius: "7px",
-                            fontSize: isMobile ? "10px" : "11px",
-                            fontWeight: 600,
-                            cursor: isSaving ? "not-allowed" : "pointer",
-                            border: "1px solid " + (isActive ? sm.color : "rgba(255,255,255,0.08)"),
-                            background: isActive ? sm.bg : "transparent",
-                            color: isActive ? sm.color : "rgba(240,240,248,0.4)",
-                            transition: "all 150ms ease",
-                            opacity: isSaving ? 0.5 : 1,
-                            fontFamily: '"DM Sans",sans-serif',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isActive && !isSaving) {
-                              e.currentTarget.style.background = sm.bg
-                              e.currentTarget.style.color = sm.color
-                              e.currentTarget.style.borderColor = sm.color
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!isActive && !isSaving) {
-                              e.currentTarget.style.background = "transparent"
-                              e.currentTarget.style.color = "rgba(240,240,248,0.4)"
-                              e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"
-                            }
-                          }}
-                        >
-                          {sm.label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+  const timeInputs = (s: StaffRow) => {
+    const r = dayMap[s.id]
+    const enabled = canMark && !!r && (r.status === "present" || r.status === "half_day")
+    if (!r || !(r.status === "present" || r.status === "half_day")) return <span style={{ color: "var(--text-muted)", fontSize: 12 }}>-</span>
+    return (
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
+          In
+          <input type="time" className="form-input mono" style={{ width: 112, padding: "6px 8px", minHeight: isMobile ? 44 : undefined }} disabled={!enabled} value={timeVal(r.check_in)} onChange={(e) => setTime(s, "check_in", e.target.value)} aria-label={"Check in time for " + s.full_name} />
+        </label>
+        <label style={{ fontSize: 11, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
+          Out
+          <input type="time" className="form-input mono" style={{ width: 112, padding: "6px 8px", minHeight: isMobile ? 44 : undefined }} disabled={!enabled} value={timeVal(r.check_out)} onChange={(e) => setTime(s, "check_out", e.target.value)} aria-label={"Check out time for " + s.full_name} />
+        </label>
+        {enabled && !r.check_out && date === todayStr && (
+          <button className="btn btn-secondary btn-sm" style={{ minHeight: isMobile ? 44 : undefined }} onClick={() => checkOutNow(s)}>Check out now</button>
         )}
       </div>
-    </div>
+    )
+  }
+
+  const titleLabel = view === "daily" ? fmtLong(date) : fmtMonth(date)
+  const isCurrent = view === "daily" ? date === todayStr : date.slice(0, 7) === todayStr.slice(0, 7)
+
+  return (
+    <PageShell
+      title="Attendance"
+      subtitle={view === "daily" ? "Mark and review daily attendance" : "Monthly attendance summary"}
+      actions={
+        <>
+          <Link href="/staff" className="btn btn-secondary btn-sm">Staff</Link>
+          {canExport && <button className="btn btn-secondary btn-sm" onClick={exportCsv}><IcoDownload /> Export month</button>}
+          {canMark && view === "daily" && (
+            <button className="btn btn-primary btn-sm" onClick={markAllPresent} disabled={bulkBusy || loading}><IcoCheckAll /> {bulkBusy ? "Marking..." : "Mark all present"}</button>
+          )}
+        </>
+      }
+    >
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button className="btn btn-secondary btn-icon-lg" onClick={() => nav(-1)} aria-label={view === "daily" ? "Previous day" : "Previous month"}><IcoChevL /></button>
+          <input
+            type="date" className="form-input" aria-label="Select date" style={{ width: "auto" }}
+            value={date} max={todayStr} onChange={(e) => e.target.value && setDate(e.target.value)}
+          />
+          <button className="btn btn-secondary btn-icon-lg" onClick={() => nav(1)} aria-label={view === "daily" ? "Next day" : "Next month"}><IcoChevR /></button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setDate(todayStr)} disabled={isCurrent}>Today</button>
+        </div>
+        <div style={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 180 }}>{titleLabel}</div>
+        <div className="filter-tabs" role="tablist" aria-label="View">
+          <button role="tab" aria-selected={view === "daily"} className={"filter-tab" + (view === "daily" ? " active" : "")} onClick={() => setView("daily")}>Daily</button>
+          <button role="tab" aria-selected={view === "monthly"} className={"filter-tab" + (view === "monthly" ? " active" : "")} onClick={() => setView("monthly")}>Monthly</button>
+        </div>
+      </div>
+
+      {view === "daily" && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 18 }}>
+          <StatCard label="Present" value={summary.present} accent="var(--green)" sub={"of " + staff.length + " staff"} />
+          <StatCard label="Absent" value={summary.absent} accent="var(--red)" />
+          <StatCard label="On leave" value={summary.leave + summary.holiday} accent="var(--blue)" sub={summary.holiday ? summary.holiday + " holiday" : undefined} />
+          <StatCard label="Half day" value={summary.half_day} accent="var(--amber)" />
+          <StatCard label="Not marked" value={summary.notMarked} icon={<IcoClock />} accent="var(--accent)" />
+        </div>
+      )}
+
+      <FilterBar>
+        <select className="form-select" aria-label="Filter by department" style={{ width: "auto", minWidth: 170 }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+          <option value="all">All departments</option>
+          {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <div className="search-wrap">
+          <IcoSearch />
+          <input className="search-input" placeholder="Search staff..." aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </FilterBar>
+
+      <Panel padded={false}>
+        {loading ? (
+          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 56 }} />)}
+          </div>
+        ) : visibleStaff.length === 0 ? (
+          <EmptyState
+            title={staff.length ? "No staff match" : "No active staff"}
+            description={staff.length ? "Try a different search or department." : "Add staff members first, then mark their attendance here."}
+            icon={<IcoClock />}
+            action={!staff.length ? <Link href="/staff" className="btn btn-primary btn-sm">Go to staff</Link> : undefined}
+          />
+        ) : view === "daily" ? (
+          isMobile ? (
+            <div>
+              {visibleStaff.map((s) => (
+                <div key={s.id} style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
+                    <Av name={s.full_name} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <Link href={"/staff/" + s.id} style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)", textDecoration: "none" }}>{s.full_name}</Link>
+                      <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.employee_code}{s.department ? " - " + s.department : ""}</div>
+                    </div>
+                    {dayMap[s.id] ? <StatusPill tone={META[dayMap[s.id].status].tone}>{META[dayMap[s.id].status].label}</StatusPill> : <StatusPill tone="gray">Not marked</StatusPill>}
+                  </div>
+                  {statusButtons(s)}
+                  <div style={{ marginTop: 10 }}>{timeInputs(s)}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead><tr><th>Employee</th><th>Status</th><th>Mark</th><th>Check in / out</th></tr></thead>
+                <tbody>
+                  {visibleStaff.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                          <Av name={s.full_name} />
+                          <div>
+                            <Link href={"/staff/" + s.id} style={{ fontWeight: 600, color: "var(--text-primary)", textDecoration: "none" }}>{s.full_name}</Link>
+                            <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.employee_code}{s.department ? " - " + s.department : ""}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{dayMap[s.id] ? <StatusPill tone={META[dayMap[s.id].status].tone}>{META[dayMap[s.id].status].label}</StatusPill> : <StatusPill tone="gray">Not marked</StatusPill>}</td>
+                      <td>{statusButtons(s)}</td>
+                      <td>{timeInputs(s)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : isMobile ? (
+          <div>
+            {monthly.map((m) => (
+              <div key={m.staff.id} style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
+                  <Av name={m.staff.full_name} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{m.staff.full_name}</div>
+                    <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{m.staff.employee_code}</div>
+                  </div>
+                  <div className="mono" style={{ fontWeight: 600 }}>{m.worked}<span style={{ color: "var(--text-muted)", fontWeight: 400 }}> / {m.days}</span></div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <StatusPill tone="green">P {m.present}</StatusPill>
+                  <StatusPill tone="amber">HD {m.half_day}</StatusPill>
+                  <StatusPill tone="red">A {m.absent}</StatusPill>
+                  <StatusPill tone="blue">L {m.leave}</StatusPill>
+                  <StatusPill tone="gray">H {m.holiday}</StatusPill>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Employee</th><th style={{ textAlign: "center" }}>Present</th><th style={{ textAlign: "center" }}>Half day</th>
+                  <th style={{ textAlign: "center" }}>Absent</th><th style={{ textAlign: "center" }}>Leave</th><th style={{ textAlign: "center" }}>Holiday</th>
+                  <th style={{ textAlign: "right" }}>Days worked</th><th style={{ minWidth: 140 }}>Coverage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthly.map((m) => (
+                  <tr key={m.staff.id}>
+                    <td>
+                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                        <Av name={m.staff.full_name} />
+                        <div>
+                          <Link href={"/staff/" + m.staff.id} style={{ fontWeight: 600, color: "var(--text-primary)", textDecoration: "none" }}>{m.staff.full_name}</Link>
+                          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{m.staff.employee_code}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="mono" style={{ textAlign: "center", color: "var(--green)" }}>{m.present}</td>
+                    <td className="mono" style={{ textAlign: "center", color: "var(--amber)" }}>{m.half_day}</td>
+                    <td className="mono" style={{ textAlign: "center", color: "var(--red)" }}>{m.absent}</td>
+                    <td className="mono" style={{ textAlign: "center", color: "var(--blue)" }}>{m.leave}</td>
+                    <td className="mono" style={{ textAlign: "center", color: "var(--text-muted)" }}>{m.holiday}</td>
+                    <td className="mono" style={{ textAlign: "right", fontWeight: 600 }}>{m.worked} / {m.days}</td>
+                    <td>
+                      <div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,0.06)" }} aria-label={m.marked + " of " + m.days + " days marked"}>
+                        <div style={{ height: "100%", width: Math.min(100, (m.marked / m.days) * 100) + "%", borderRadius: 99, background: "var(--accent)" }} />
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 3 }}>{m.marked} days marked</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </PageShell>
   )
 }

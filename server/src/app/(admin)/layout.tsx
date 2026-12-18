@@ -32,10 +32,9 @@ export default function AdminLayout({
           max-width: 100%;
           display: flex;
           flex-direction: column;
-          margin-left: 64px;
+          margin-left: var(--sidebar-width);
           overflow-x: hidden;
-          transition: margin-left 220ms cubic-bezier(0.4,0,0.2,1);
-          width: calc(100% - 64px);
+          width: calc(100% - var(--sidebar-width));
         }
         @media (max-width: 767px) {
           .admin-content {

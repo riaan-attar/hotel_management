@@ -1,159 +1,128 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
+import { createClient } from "@/lib/supabase/client"
+import { useAuth } from "@/contexts/AuthContext"
+import { usePermissions } from "@/hooks/usePermissions"
+import { ACTIONS } from "@/config/permissions"
+import { EmptyState, FilterBar, Modal, PageShell, StatCard, StatusPill, Panel } from "@/components/admin"
 
-const fmtDate = (d: string) =>
-  new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+const db = createClient() as any
 
-const ROLES = ["all", "admin", "manager", "receptionist", "housekeeping", "maintenance", "other"]
-
-const ROLE_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  admin:        { label: "Admin",        color: "#a29bfe", bg: "rgba(162,155,254,0.12)", border: "rgba(162,155,254,0.28)" },
-  manager:      { label: "Manager",      color: "#74b9ff", bg: "rgba(116,185,255,0.12)", border: "rgba(116,185,255,0.28)" },
-  receptionist: { label: "Receptionist", color: "#00b894", bg: "rgba(0,184,148,0.12)",   border: "rgba(0,184,148,0.28)"   },
-  housekeeping: { label: "Housekeeping", color: "#fdcb6e", bg: "rgba(253,203,110,0.12)", border: "rgba(253,203,110,0.28)" },
-  maintenance:  { label: "Maintenance",  color: "#e17055", bg: "rgba(225,112,85,0.12)",  border: "rgba(225,112,85,0.28)"  },
-  other:        { label: "Other",        color: "rgba(240,240,248,0.4)", bg: "rgba(255,255,255,0.06)", border: "rgba(255,255,255,0.12)" },
+const fmtINR = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })
+const pad = (n: number) => String(n).padStart(2, "0")
+const ymd = (d: Date) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+const fmtDate = (s: string) => {
+  const [y, m, d] = s.split("-").map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 }
 
-const avatarColors = [
-  ["#6c5ce7","#a29bfe"],["#00b894","#55efc4"],["#74b9ff","#0984e3"],
-  ["#fdcb6e","#e17055"],["#fd79a8","#e84393"],["#a29bfe","#6c5ce7"],
-]
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return avatarColors[Math.abs(h) % avatarColors.length]
+const ROLES = ["admin", "manager", "receptionist", "housekeeping", "security", "kitchen"] as const
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin", manager: "Manager", receptionist: "Receptionist", housekeeping: "Housekeeping", security: "Security", kitchen: "Kitchen",
 }
-function Avatar({ name, size = 36 }: { name: string; size?: number }) {
-  const [from, to] = avatarColor(name)
-  const initials = name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: "50%",
-      background: "linear-gradient(135deg, " + from + ", " + to + ")",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      fontSize: size * 0.36 + "px", fontWeight: 700, color: "#fff", flexShrink: 0,
-    }}>{initials}</div>
-  )
+const ROLE_TONE: Record<string, "purple" | "blue" | "green" | "amber" | "red" | "gray"> = {
+  admin: "purple", manager: "blue", receptionist: "green", housekeeping: "amber", security: "red", kitchen: "gray",
+}
+const ATT_META: Record<string, { label: string; tone: "green" | "red" | "amber" | "blue" | "gray" }> = {
+  present: { label: "Present", tone: "green" },
+  absent: { label: "Absent", tone: "red" },
+  half_day: { label: "Half day", tone: "amber" },
+  leave: { label: "On leave", tone: "blue" },
+  holiday: { label: "Holiday", tone: "gray" },
 }
 
-interface Staff {
+interface StaffRow {
   id: string
-  name?: string | null
-  full_name?: string | null
-  email?: string | null
-  phone?: string | null
-  role?: string | null
-  employee_code?: string | null
-  join_date?: string | null
-  is_active?: boolean | null
-  address?: string | null
-  created_at?: string | null
+  employee_code: string
+  full_name: string
+  role: string
+  department: string | null
+  phone: string
+  email: string | null
+  address: string | null
+  date_of_joining: string
+  date_of_birth: string | null
+  salary: number | null
+  emergency_contact: string | null
+  is_active: boolean
+  notes: string | null
+}
+interface FormState {
+  full_name: string
+  employee_code: string
+  role: string
+  department: string
+  phone: string
+  email: string
+  date_of_joining: string
+  date_of_birth: string
+  salary: string
+  emergency_contact: string
+  address: string
+  notes: string
 }
 
-function Modal({ title, onClose, wide, children }: {
-  title: string; onClose: () => void; wide?: boolean; children: React.ReactNode
-}) {
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className={"modal-container" + (wide ? " modal-container-lg" : "")} onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>&#215;</button>
-        <div className="modal-title">{title}</div>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-const BLANK = {
-  name: "", email: "", phone: "", role: "receptionist",
-  employee_code: "", join_date: "", address: "",
-}
-
-// ── SVG Icons ──────────────────────────────────────────────────────────────────
 const IcoPlus = () => (
-  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-    <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
-  </svg>
-)
-const IcoRefresh = () => (
-  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-    <path d="M11.5 2A6 6 0 106.5 1" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-    <path d="M6.5 1L9 3.5M6.5 1L4 3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
 )
 const IcoSearch = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-    <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.6"/>
-    <path d="M9.5 9.5l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-  </svg>
+  <svg className="search-icon" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
 )
-const IcoX = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-  </svg>
+const IcoUsers = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="7" cy="6" r="3" stroke="currentColor" strokeWidth="1.5" /><path d="M1.5 15c.5-3 2.8-4.5 5.5-4.5s5 1.5 5.5 4.5M12 3.2a3 3 0 010 5.6M14.5 10.8c1.2.7 2 2 2.2 4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
 )
-const IcoChevron = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-    <path d="M4 3l4 3-4 3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
+const IcoEdit = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M9.5 2l2.5 2.5L5 11.5 2 12l.5-3L9.5 2z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
 )
-const IcoPhone = () => (
-  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <path d="M2 1h2.5l1 2.5-1.5 1a7 7 0 003.5 3.5l1-1.5L11 7.5V10a1 1 0 01-1 1A9 9 0 011 2a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-)
-const IcoBadge = () => (
-  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <rect x="1" y="1" width="9" height="9" rx="2" stroke="currentColor" strokeWidth="1.3"/>
-    <path d="M3.5 5.5h4M3.5 7.5h2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-    <circle cx="5.5" cy="3.5" r="1" fill="currentColor"/>
-  </svg>
-)
-const IcoCal = () => (
-  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <rect x="1" y="2" width="9" height="8" rx="1.2" stroke="currentColor" strokeWidth="1.3"/>
-    <path d="M3.5 1v2M7.5 1v2M1 5h9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-  </svg>
-)
-const IcoPin = () => (
-  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <circle cx="5.5" cy="4.5" r="2" stroke="currentColor" strokeWidth="1.3"/>
-    <path d="M5.5 10C5.5 10 1.5 6.8 1.5 4.5a4 4 0 018 0C9.5 6.8 5.5 10 5.5 10z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
+const IcoPower = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M7 1.5v5M3.8 3.6a5 5 0 106.4 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
 )
 
-function RolePill({ role }: { role?: string | null }) {
-  const m = ROLE_META[role || "other"] || ROLE_META.other
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center",
-      fontSize: "10px", fontWeight: 600, letterSpacing: "0.02em",
-      padding: "3px 9px", borderRadius: "99px",
-      color: m.color, background: m.bg, border: "1px solid " + m.border,
-      whiteSpace: "nowrap",
-    }}>
-      {m.label}
-    </span>
-  )
+function initials(name: string) {
+  return name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase()
+}
+const AV = ["#6c5ce7", "#00b894", "#0984e3", "#e17055", "#e84393", "#a29bfe"]
+function avColor(name: string) {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
+  return AV[Math.abs(h) % AV.length]
+}
+function Av({ name }: { name: string }) {
+  const c = avColor(name)
+  return <div className="avatar avatar-lg" style={{ background: c + "26", color: c, border: "1px solid " + c + "55" }}>{initials(name)}</div>
+}
+
+function nextCode(codes: string[]) {
+  let max = 0
+  codes.forEach((c) => { const m = /(\d+)\s*$/.exec(c || ""); if (m) max = Math.max(max, parseInt(m[1], 10)) })
+  return "EMP-" + String(max + 1).padStart(3, "0")
 }
 
 export default function StaffClient() {
-  const db = createClient() as any
+  const { profile } = useAuth()
+  const { can } = usePermissions()
+  const canEdit = can(ACTIONS.EDIT_STAFF)
+  const canSalary = can(ACTIONS.VIEW_SALARY)
 
-  const [staff, setStaff]             = useState<Staff[]>([])
-  const [isMobile, setIsMobile]       = useState(false)
-  const [loading, setLoading]         = useState(true)
-  const [filter, setFilter]           = useState("all")
-  const [search, setSearch]           = useState("")
-  const [showAdd, setShowAdd]         = useState(false)
-  const [viewStaff, setViewStaff]     = useState<Staff | null>(null)
-  const [saving, setSaving]           = useState(false)
-  const [togglingId, setTogglingId]   = useState<string | null>(null)
-  const [form, setForm]               = useState(BLANK)
+  const todayStr = useMemo(() => ymd(new Date()), [])
+  const [isMobile, setIsMobile] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [staff, setStaff] = useState<StaffRow[]>([])
+  const [attMap, setAttMap] = useState<Record<string, string>>({})
+
+  const [roleFilter, setRoleFilter] = useState("all")
+  const [deptFilter, setDeptFilter] = useState("all")
+  const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("active")
+  const [search, setSearch] = useState("")
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<StaffRow | null>(null)
+  const [form, setForm] = useState<FormState>(blank(""))
+  const [saving, setSaving] = useState(false)
+  const [toggling, setToggling] = useState<StaffRow | null>(null)
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -162,413 +131,358 @@ export default function StaffClient() {
     return () => window.removeEventListener("resize", check)
   }, [])
 
-  useEffect(() => { fetchStaff() }, [])
-
-  async function fetchStaff() {
+  const load = useCallback(async () => {
+    if (!profile?.hotel_id) return
     setLoading(true)
     try {
-      const { data } = await db
-        .from("staff")
-        .select("id, name, full_name, email, phone, role, employee_code, join_date, is_active, address, created_at")
-        .order("created_at", { ascending: false })
-      setStaff((data as Staff[]) || [])
-    } catch { toast.error("Failed to load staff") }
-    finally { setLoading(false) }
+      const cols = "id, employee_code, full_name, role, department, phone, email, address, date_of_joining, date_of_birth, emergency_contact, is_active, notes" + (canSalary ? ", salary" : "")
+      const [s, a] = await Promise.all([
+        db.from("staff").select(cols).eq("hotel_id", profile.hotel_id).order("full_name"),
+        db.from("attendance").select("staff_id, status").eq("hotel_id", profile.hotel_id).eq("date", todayStr),
+      ])
+      if (s.error) toast.error("Could not load staff: " + s.error.message)
+      if (a.error) toast.error("Could not load today's attendance: " + a.error.message)
+      setStaff(((s.data as any[]) || []).map((r) => ({ ...r, salary: r.salary == null ? null : Number(r.salary) })))
+      const m: Record<string, string> = {}
+      ;((a.data as any[]) || []).forEach((r) => { m[r.staff_id] = r.status })
+      setAttMap(m)
+    } catch (e: any) {
+      toast.error("Failed to load staff: " + (e?.message || "unknown error"))
+    } finally {
+      setLoading(false)
+    }
+  }, [profile?.hotel_id, todayStr, canSalary])
+
+  useEffect(() => { load() }, [load])
+
+  function blank(code: string): FormState {
+    return {
+      full_name: "", employee_code: code, role: "receptionist", department: "", phone: "", email: "",
+      date_of_joining: todayStr, date_of_birth: "", salary: "", emergency_contact: "", address: "", notes: "",
+    }
   }
 
-  async function toggleActive(member: Staff) {
-    setTogglingId(member.id)
-    try {
-      const { error } = await db.from("staff").update({ is_active: !member.is_active }).eq("id", member.id)
-      if (error) throw error
-      const newVal = !member.is_active
-      toast.success(staffName(member) + " marked " + (newVal ? "active" : "inactive"))
-      setStaff((prev) => prev.map((s) => s.id === member.id ? { ...s, is_active: newVal } : s))
-      if (viewStaff?.id === member.id) setViewStaff({ ...viewStaff, is_active: newVal })
-    } catch { toast.error("Failed to update status") }
-    finally { setTogglingId(null) }
-  }
+  const departments = useMemo(
+    () => Array.from(new Set(staff.map((s) => s.department).filter(Boolean) as string[])).sort(),
+    [staff]
+  )
 
-  async function saveStaff() {
-    if (!form.name.trim()) { toast.error("Name is required"); return }
-    if (!form.phone.trim()) { toast.error("Phone is required"); return }
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return staff.filter((s) => {
+      if (roleFilter !== "all" && s.role !== roleFilter) return false
+      if (deptFilter !== "all" && s.department !== deptFilter) return false
+      if (activeFilter === "active" && !s.is_active) return false
+      if (activeFilter === "inactive" && s.is_active) return false
+      if (!q) return true
+      return (
+        s.full_name.toLowerCase().includes(q) || s.employee_code.toLowerCase().includes(q) ||
+        s.phone.toLowerCase().includes(q) || (s.email || "").toLowerCase().includes(q)
+      )
+    })
+  }, [staff, roleFilter, deptFilter, activeFilter, search])
+
+  const counts = useMemo(() => {
+    const active = staff.filter((s) => s.is_active)
+    return {
+      total: staff.length,
+      active: active.length,
+      inactive: staff.length - active.length,
+      present: active.filter((s) => attMap[s.id] === "present" || attMap[s.id] === "half_day").length,
+      payroll: active.reduce((a, s) => a + (s.salary || 0), 0),
+    }
+  }, [staff, attMap])
+
+  const openAdd = () => {
+    setEditing(null)
+    setForm(blank(nextCode(staff.map((s) => s.employee_code))))
+    setModalOpen(true)
+  }
+  const openEdit = (s: StaffRow) => {
+    setEditing(s)
+    setForm({
+      full_name: s.full_name, employee_code: s.employee_code, role: s.role, department: s.department || "", phone: s.phone,
+      email: s.email || "", date_of_joining: s.date_of_joining, date_of_birth: s.date_of_birth || "",
+      salary: s.salary == null ? "" : String(s.salary), emergency_contact: s.emergency_contact || "", address: s.address || "", notes: s.notes || "",
+    })
+    setModalOpen(true)
+  }
+  const setF = (k: keyof FormState, v: string) => setForm((f) => ({ ...f, [k]: v }))
+
+  const save = async () => {
+    if (!profile?.hotel_id) return
+    if (!form.full_name.trim()) return toast.error("Full name is required")
+    if (!form.phone.trim()) return toast.error("Phone is required")
+    if (!form.date_of_joining) return toast.error("Date of joining is required")
+    if (!form.employee_code.trim()) return toast.error("Employee code is required")
     setSaving(true)
     try {
-      const { error } = await db.from("staff").insert({
-        name: form.name.trim(), full_name: form.name.trim(),
-        email: form.email || null, phone: form.phone.trim(),
-        role: form.role, employee_code: form.employee_code || null,
-        join_date: form.join_date || null, address: form.address || null,
-        is_active: true,
-      })
-      if (error) throw error
-      toast.success("Staff member added")
-      setShowAdd(false); setForm(BLANK); fetchStaff()
-    } catch { toast.error("Failed to add staff member") }
-    finally { setSaving(false) }
+      const payload: any = {
+        full_name: form.full_name.trim(),
+        employee_code: form.employee_code.trim(),
+        role: form.role,
+        department: form.department.trim() || null,
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        date_of_joining: form.date_of_joining,
+        date_of_birth: form.date_of_birth || null,
+        emergency_contact: form.emergency_contact.trim() || null,
+        address: form.address.trim() || null,
+        notes: form.notes.trim() || null,
+      }
+      if (canSalary) payload.salary = form.salary === "" ? null : parseFloat(form.salary)
+      const res = editing
+        ? await db.from("staff").update(payload).eq("id", editing.id).eq("hotel_id", profile.hotel_id)
+        : await db.from("staff").insert({ ...payload, hotel_id: profile.hotel_id, is_active: true })
+      if (res.error) {
+        const dup = res.error.code === "23505"
+        toast.error(dup ? "Employee code " + payload.employee_code + " is already in use" : "Could not save staff member: " + res.error.message)
+        return
+      }
+      toast.success(editing ? "Staff member updated" : "Staff member added")
+      setModalOpen(false)
+      load()
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const staffName = (s: Staff) => s.name || s.full_name || "Unknown"
+  const confirmToggle = async () => {
+    if (!toggling || !profile?.hotel_id) return
+    const next = !toggling.is_active
+    const { error } = await db.from("staff").update({ is_active: next }).eq("id", toggling.id).eq("hotel_id", profile.hotel_id)
+    if (error) return toast.error("Could not update status: " + error.message)
+    toast.success(toggling.full_name + (next ? " activated" : " deactivated"))
+    setToggling(null)
+    load()
+  }
 
-  const counts = ROLES.reduce((acc, r) => {
-    acc[r] = r === "all" ? staff.length : staff.filter((s) => s.role === r).length
-    return acc
-  }, {} as Record<string, number>)
+  const attChip = (s: StaffRow) => {
+    if (!s.is_active) return <StatusPill tone="gray">Inactive</StatusPill>
+    const st = attMap[s.id]
+    if (!st) return <StatusPill tone="gray">Not marked</StatusPill>
+    const m = ATT_META[st] || { label: st, tone: "gray" as const }
+    return <StatusPill tone={m.tone}>{m.label}</StatusPill>
+  }
 
-  const filtered = staff.filter((s) => {
-    if (filter !== "all" && s.role !== filter) return false
-    if (search) {
-      const q = search.toLowerCase()
-      return (
-        staffName(s).toLowerCase().includes(q) ||
-        (s.phone || "").includes(q) ||
-        (s.employee_code || "").toLowerCase().includes(q) ||
-        (s.email || "").toLowerCase().includes(q)
-      )
-    }
-    return true
-  })
-
-  const p = isMobile ? "12px" : "28px"
-
-  if (loading) return (
-    <div style={{ padding: p, overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-      <div className="skeleton" style={{ height: "56px", borderRadius: "0", marginBottom: "16px" }} />
-      <div className="skeleton" style={{ height: "500px", borderRadius: "12px" }} />
+  const actions = (s: StaffRow, mobile: boolean) => (
+    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
+      <Link href={"/staff/" + s.id} className="btn btn-secondary btn-sm" style={mobile ? { minHeight: 44 } : undefined}>View</Link>
+      {canEdit && (
+        <>
+          <button className={"btn btn-secondary " + (mobile ? "btn-sm" : "btn-icon")} style={mobile ? { minHeight: 44 } : undefined} onClick={() => openEdit(s)} aria-label={"Edit " + s.full_name}><IcoEdit /></button>
+          <button className={"btn " + (s.is_active ? "btn-danger" : "btn-secondary") + " " + (mobile ? "btn-sm" : "btn-icon")} style={mobile ? { minHeight: 44 } : undefined} onClick={() => setToggling(s)} aria-label={(s.is_active ? "Deactivate " : "Activate ") + s.full_name}><IcoPower /></button>
+        </>
+      )}
     </div>
   )
 
   return (
-    <div style={{ overflowX: "hidden", width: "100%", boxSizing: "border-box" }}>
-
-      {/* ── Topbar ── */}
-      <div style={{
-        position: "sticky", top: 0, height: "56px",
-        background: "rgba(10,10,15,0.88)",
-        backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
-        borderBottom: "1px solid rgba(255,255,255,0.065)",
-        zIndex: 50, display: "flex", alignItems: "center",
-        padding: isMobile ? "0 14px" : "0 28px",
-        gap: "8px", flexShrink: 0,
-      }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: isMobile ? "15px" : "16px", fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.3px" }}>Staff</div>
-          {!isMobile && <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "1px" }}>{staff.length} members &middot; {staff.filter((s) => s.is_active).length} active</div>}
-        </div>
-        <button onClick={fetchStaff}
-          style={{ height: "32px", padding: "0 12px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "8px", color: "rgba(240,240,248,0.6)", fontSize: "12px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "all 150ms ease" }}
-          onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.09)";e.currentTarget.style.color="rgba(240,240,248,0.9)"}}
-          onMouseLeave={e=>{e.currentTarget.style.background="rgba(255,255,255,0.05)";e.currentTarget.style.color="rgba(240,240,248,0.6)"}}
-        >
-          <IcoRefresh />{!isMobile && "Refresh"}
-        </button>
-        <button
-          onClick={() => { setForm(BLANK); setShowAdd(true) }}
-          style={{ height: "32px", padding: "0 14px", background: "var(--accent)", border: "none", borderRadius: "8px", color: "#fff", fontSize: "12px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", boxShadow: "0 0 18px rgba(108,92,231,0.3)", transition: "all 150ms ease", letterSpacing: "-0.1px" }}
-          onMouseEnter={e=>{e.currentTarget.style.background="#7d6ff0";e.currentTarget.style.boxShadow="0 0 24px rgba(108,92,231,0.45)"}}
-          onMouseLeave={e=>{e.currentTarget.style.background="var(--accent)";e.currentTarget.style.boxShadow="0 0 18px rgba(108,92,231,0.3)"}}
-        >
-          <IcoPlus />{!isMobile && "Add Staff"}
-        </button>
+    <PageShell
+      title="Staff"
+      subtitle="Directory, roles and today's attendance"
+      actions={
+        <>
+          <Link href="/attendance" className="btn btn-secondary btn-sm">Attendance</Link>
+          {canEdit && <button className="btn btn-primary btn-sm" onClick={openAdd}><IcoPlus /> Add staff</button>}
+        </>
+      }
+    >
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14, marginBottom: 18 }}>
+        <StatCard label="Total staff" value={counts.total} icon={<IcoUsers />} accent="var(--accent)" sub={counts.inactive + " inactive"} />
+        <StatCard label="Active" value={counts.active} accent="var(--green)" />
+        <StatCard label="Present today" value={counts.present} accent="var(--blue)" sub={"of " + counts.active + " active"} />
+        {canSalary ? (
+          <StatCard label="Monthly payroll" value={fmtINR.format(counts.payroll)} accent="var(--amber)" sub="Active staff" />
+        ) : (
+          <StatCard label="Departments" value={departments.length} accent="var(--amber)" />
+        )}
       </div>
 
-      <div style={{ padding: p, maxWidth: "1400px", margin: "0 auto" }}>
+      <FilterBar>
+        <div className="filter-tabs" role="tablist" aria-label="Status">
+          {(["active", "inactive", "all"] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={activeFilter === k} className={"filter-tab" + (activeFilter === k ? " active" : "")} onClick={() => setActiveFilter(k)}>
+              {k === "active" ? "Active" : k === "inactive" ? "Inactive" : "All"}
+              <span className="tab-count">{k === "active" ? counts.active : k === "inactive" ? counts.inactive : counts.total}</span>
+            </button>
+          ))}
+        </div>
+        <select className="form-select" aria-label="Filter by role" style={{ width: "auto", minWidth: 150 }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+          <option value="all">All roles</option>
+          {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+        </select>
+        <select className="form-select" aria-label="Filter by department" style={{ width: "auto", minWidth: 160 }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+          <option value="all">All departments</option>
+          {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <div className="search-wrap">
+          <IcoSearch />
+          <input className="search-input" placeholder="Search name, code, phone..." aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </FilterBar>
 
-        {/* Filter tabs */}
-        <div style={{ marginBottom: "14px", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-          <div style={{ display: "flex", gap: "3px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "10px", padding: "3px", width: "fit-content", minWidth: "100%" }}>
-            {ROLES.map((r) => (
-              <button key={r} onClick={() => setFilter(r)} style={{
-                flexShrink: 0, height: "28px", padding: "0 11px",
-                borderRadius: "7px", border: "none",
-                fontSize: "11px", fontWeight: 500, fontFamily: '"DM Sans",sans-serif',
-                cursor: "pointer", display: "flex", alignItems: "center", gap: "5px",
-                transition: "all 150ms ease",
-                background: filter === r ? "var(--bg-elevated)" : "transparent",
-                color: filter === r ? "var(--text-primary)" : "rgba(240,240,248,0.45)",
-              }}>
-                {r === "all" ? "All Staff" : ROLE_META[r]?.label || r}
-                <span style={{ background: filter === r ? "rgba(108,92,231,0.2)" : "rgba(255,255,255,0.07)", color: filter === r ? "var(--accent-light)" : "rgba(240,240,248,0.35)", borderRadius: "99px", fontSize: "9px", fontWeight: 700, padding: "1px 5px" }}>
-                  {counts[r] || 0}
-                </span>
-              </button>
+      <Panel padded={false}>
+        {loading ? (
+          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton" style={{ height: 56 }} />)}
+          </div>
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title="No staff found"
+            description={staff.length ? "No staff match your filters." : "Add your first team member to get started."}
+            icon={<IcoUsers />}
+            action={canEdit && !staff.length ? <button className="btn btn-primary btn-sm" onClick={openAdd}><IcoPlus /> Add staff</button> : undefined}
+          />
+        ) : isMobile ? (
+          <div>
+            {filtered.map((s) => (
+              <div key={s.id} style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)", opacity: s.is_active ? 1 : 0.65 }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                  <Av name={s.full_name} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{s.full_name}</div>
+                    <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.employee_code} - {s.phone}</div>
+                  </div>
+                  {attChip(s)}
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <StatusPill tone={ROLE_TONE[s.role] || "gray"}>{ROLE_LABEL[s.role] || s.role}</StatusPill>
+                  {s.department && <StatusPill tone="gray">{s.department}</StatusPill>}
+                  {canSalary && s.salary != null && <span className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>{fmtINR.format(s.salary)}</span>}
+                </div>
+                <div style={{ marginTop: 10 }}>{actions(s, true)}</div>
+              </div>
             ))}
           </div>
-        </div>
-
-        {/* Search */}
-        <div style={{ position: "relative", display: "flex", alignItems: "center", marginBottom: "16px", maxWidth: isMobile ? "100%" : "360px" }}>
-          <span style={{ position: "absolute", left: "11px", color: "rgba(240,240,248,0.3)", display: "flex" }}><IcoSearch /></span>
-          <input
-            style={{ width: "100%", height: "36px", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "9px", padding: "0 36px 0 34px", fontSize: "13px", fontFamily: '"DM Sans",sans-serif', color: "var(--text-primary)", outline: "none", transition: "border-color 150ms ease" }}
-            placeholder="Search by name, phone or code..."
-            value={search} onChange={(e) => setSearch(e.target.value)}
-            onFocus={e=>{e.currentTarget.style.borderColor="rgba(108,92,231,0.5)"}}
-            onBlur={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.08)"}}
-          />
-          {search && (
-            <button onClick={() => setSearch("")} style={{ position: "absolute", right: "10px", background: "none", border: "none", color: "rgba(240,240,248,0.35)", cursor: "pointer", display: "flex", alignItems: "center", padding: "2px" }}>
-              <IcoX />
-            </button>
-          )}
-        </div>
-
-        {/* Empty */}
-        {filtered.length === 0 && (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", padding: "60px 24px", textAlign: "center" }}>
-            <div style={{ fontSize: "13px", color: "rgba(240,240,248,0.35)", marginBottom: "8px" }}>
-              {search ? "No staff match your search" : filter !== "all" ? "No staff with this role" : "Add your first staff member"}
-            </div>
-            {!search && filter === "all" && (
-              <button onClick={() => setShowAdd(true)} style={{ marginTop: "12px", height: "32px", padding: "0 14px", background: "var(--accent)", border: "none", borderRadius: "8px", color: "#fff", fontSize: "12px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif', cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                <IcoPlus /> Add Staff
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Mobile Cards */}
-        {filtered.length > 0 && isMobile && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            {filtered.map((s) => {
-              const name = staffName(s)
-              return (
-                <div key={s.id}
-                  onClick={() => setViewStaff(s)}
-                  style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", padding: "13px 14px", cursor: "pointer", transition: "border-color 150ms ease" }}
-                  onMouseEnter={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.13)"}}
-                  onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border)"}}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-                    <Avatar name={name} size={36} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
-                      {s.email && <div style={{ fontSize: "11px", color: "rgba(240,240,248,0.4)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.email}</div>}
-                    </div>
-                    <RolePill role={s.role} />
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <div style={{ display: "flex", gap: "10px" }}>
-                      {s.phone && <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.5)" }}>{s.phone}</span>}
-                      {s.employee_code && <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.35)" }}>{s.employee_code}</span>}
-                    </div>
-                    <span style={{
-                      fontSize: "10px", fontWeight: 600, padding: "2px 8px", borderRadius: "99px",
-                      color: s.is_active ? "#00b894" : "rgba(240,240,248,0.35)",
-                      background: s.is_active ? "rgba(0,184,148,0.1)" : "rgba(255,255,255,0.05)",
-                      border: "1px solid " + (s.is_active ? "rgba(0,184,148,0.25)" : "rgba(255,255,255,0.08)"),
-                    }}>
-                      {s.is_active ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {/* Desktop Table */}
-        {filtered.length > 0 && !isMobile && (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "12px", overflow: "hidden" }}>
-            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                <thead>
-                  <tr style={{ background: "rgba(255,255,255,0.025)", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-                    {["Staff Member","Role","Phone","Employee Code","Joined","Status","Actions"].map((h) => (
-                      <th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: "10px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.55px", whiteSpace: "nowrap" }}>{h}</th>
-                    ))}
+        ) : (
+          <div className="table-wrapper">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Employee</th><th>Role</th><th>Department</th><th>Contact</th><th>Joined</th>
+                  {canSalary && <th style={{ textAlign: "right" }}>Salary</th>}
+                  <th>Today</th><th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((s) => (
+                  <tr key={s.id} style={{ opacity: s.is_active ? 1 : 0.6 }}>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        <Av name={s.full_name} />
+                        <div style={{ minWidth: 0 }}>
+                          <Link href={"/staff/" + s.id} style={{ fontWeight: 600, color: "var(--text-primary)", textDecoration: "none" }}>{s.full_name}</Link>
+                          <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.employee_code}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td><StatusPill tone={ROLE_TONE[s.role] || "gray"}>{ROLE_LABEL[s.role] || s.role}</StatusPill></td>
+                    <td style={{ color: "var(--text-secondary)" }}>{s.department || "-"}</td>
+                    <td>
+                      <div>{s.phone}</div>
+                      {s.email && <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{s.email}</div>}
+                    </td>
+                    <td style={{ whiteSpace: "nowrap", color: "var(--text-secondary)" }}>{fmtDate(s.date_of_joining)}</td>
+                    {canSalary && <td className="mono" style={{ textAlign: "right" }}>{s.salary != null ? fmtINR.format(s.salary) : "-"}</td>}
+                    <td>{attChip(s)}</td>
+                    <td>{actions(s, false)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((s) => {
-                    const name = staffName(s)
-                    return (
-                      <tr key={s.id}
-                        onClick={() => setViewStaff(s)}
-                        style={{ borderBottom: "1px solid rgba(255,255,255,0.04)", cursor: "pointer", transition: "background 120ms ease" }}
-                        onMouseEnter={e=>{e.currentTarget.style.background="rgba(255,255,255,0.025)"}}
-                        onMouseLeave={e=>{e.currentTarget.style.background="transparent"}}
-                      >
-                        <td style={{ padding: "12px 16px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <Avatar name={name} size={30} />
-                            <div>
-                              <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-primary)" }}>{name}</div>
-                              {s.email && <div style={{ fontSize: "11px", color: "rgba(240,240,248,0.4)", marginTop: "1px" }}>{s.email}</div>}
-                            </div>
-                          </div>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}><RolePill role={s.role} /></td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.55)" }}>{s.phone || "—"}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.45)", letterSpacing: "0.5px" }}>{s.employee_code || "—"}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{ fontFamily: '"DM Mono",monospace', fontSize: "12px", color: "rgba(240,240,248,0.4)" }}>{s.join_date ? fmtDate(s.join_date) : "—"}</span>
-                        </td>
-                        <td style={{ padding: "12px 16px" }}>
-                          <span style={{
-                            fontSize: "10px", fontWeight: 600, padding: "3px 9px", borderRadius: "99px",
-                            color: s.is_active ? "#00b894" : "rgba(240,240,248,0.35)",
-                            background: s.is_active ? "rgba(0,184,148,0.1)" : "rgba(255,255,255,0.05)",
-                            border: "1px solid " + (s.is_active ? "rgba(0,184,148,0.25)" : "rgba(255,255,255,0.08)"),
-                          }}>
-                            {s.is_active ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        <td style={{ padding: "12px 10px" }} onClick={(e) => e.stopPropagation()}>
-                          <button
-                            disabled={togglingId === s.id}
-                            onClick={() => toggleActive(s)}
-                            style={{
-                              height: "26px", padding: "0 10px",
-                              background: s.is_active ? "rgba(225,112,85,0.1)" : "rgba(0,184,148,0.1)",
-                              border: "1px solid " + (s.is_active ? "rgba(225,112,85,0.25)" : "rgba(0,184,148,0.25)"),
-                              borderRadius: "6px",
-                              color: s.is_active ? "#e17055" : "#00b894",
-                              fontSize: "11px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif',
-                              cursor: "pointer", display: "flex", alignItems: "center", gap: "4px",
-                              transition: "all 130ms ease", whiteSpace: "nowrap",
-                              opacity: togglingId === s.id ? 0.6 : 1,
-                            }}
-                          >
-                            {togglingId === s.id ? "..." : s.is_active ? "Deactivate" : "Activate"}
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
+      </Panel>
 
-      {/* Staff Profile Modal */}
-      {viewStaff && (
-        <Modal title="Staff Profile" wide onClose={() => setViewStaff(null)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-                <Avatar name={staffName(viewStaff)} size={52} />
-                <div>
-                  <div style={{ fontSize: "17px", fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.3px" }}>{staffName(viewStaff)}</div>
-                  {viewStaff.email && <div style={{ fontSize: "12px", color: "rgba(240,240,248,0.4)", marginTop: "2px" }}>{viewStaff.email}</div>}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                <RolePill role={viewStaff.role} />
-                <span style={{
-                  fontSize: "10px", fontWeight: 600, padding: "3px 9px", borderRadius: "99px",
-                  color: viewStaff.is_active ? "#00b894" : "rgba(240,240,248,0.35)",
-                  background: viewStaff.is_active ? "rgba(0,184,148,0.1)" : "rgba(255,255,255,0.05)",
-                  border: "1px solid " + (viewStaff.is_active ? "rgba(0,184,148,0.25)" : "rgba(255,255,255,0.08)"),
-                }}>
-                  {viewStaff.is_active ? "Active" : "Inactive"}
-                </span>
-              </div>
-            </div>
-
-            <div style={{ height: "1px", background: "rgba(255,255,255,0.07)" }} />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              {[
-                { Ico: IcoPhone, label: "Phone",         value: viewStaff.phone,         mono: true  },
-                { Ico: IcoBadge, label: "Employee Code", value: viewStaff.employee_code, mono: true  },
-                { Ico: IcoCal,   label: "Joined",        value: viewStaff.join_date ? fmtDate(viewStaff.join_date) : null, mono: false },
-                { Ico: IcoPin,   label: "Address",       value: viewStaff.address,       mono: false },
-              ].filter((item) => item.value).map((item) => {
-                const { Ico } = item
-                return (
-                  <div key={item.label} style={{ background: "rgba(255,255,255,0.03)", borderRadius: "10px", padding: "12px 14px", border: "1px solid rgba(255,255,255,0.07)" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "5px", marginBottom: "5px" }}>
-                      <span style={{ color: "rgba(240,240,248,0.35)" }}><Ico /></span>
-                      <span style={{ fontSize: "9.5px", fontWeight: 600, color: "rgba(240,240,248,0.35)", textTransform: "uppercase", letterSpacing: "0.55px" }}>{item.label}</span>
-                    </div>
-                    <div style={{ fontFamily: item.mono ? '"DM Mono",monospace' : "inherit", fontSize: "13px", fontWeight: 500, color: "var(--text-primary)" }}>{item.value}</div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <button
-              disabled={togglingId === viewStaff.id}
-              onClick={() => toggleActive(viewStaff)}
-              style={{
-                height: "34px", padding: "0 16px",
-                background: viewStaff.is_active ? "rgba(225,112,85,0.12)" : "rgba(0,184,148,0.12)",
-                border: "1px solid " + (viewStaff.is_active ? "rgba(225,112,85,0.3)" : "rgba(0,184,148,0.3)"),
-                borderRadius: "8px",
-                color: viewStaff.is_active ? "#e17055" : "#00b894",
-                fontSize: "13px", fontWeight: 600, fontFamily: '"DM Sans",sans-serif',
-                cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px",
-                transition: "all 150ms ease",
-                opacity: togglingId === viewStaff.id ? 0.6 : 1,
-              }}
-            >
-              {togglingId === viewStaff.id ? "Updating..." : viewStaff.is_active ? "Deactivate Staff" : "Activate Staff"}
-            </button>
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        size="lg"
+        title={editing ? "Edit staff member" : "Add staff member"}
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
+            <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Add staff"}</button>
+          </>
+        }
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-name">Full name *</label>
+            <input id="st-name" className="form-input" value={form.full_name} onChange={(e) => setF("full_name", e.target.value)} />
           </div>
-        </Modal>
-      )}
-
-      {/* Add Staff Modal */}
-      {showAdd && (
-        <Modal title="Add Staff Member" wide onClose={() => setShowAdd(false)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "14px" }}>
-              <div className="form-group">
-                <label className="form-label">Full Name *</label>
-                <input className="form-input" placeholder="e.g. Amit Kumar"
-                  value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Phone *</label>
-                <input className="form-input" style={{ fontFamily: '"DM Mono",monospace' }} placeholder="e.g. 9876543210" type="tel"
-                  value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "14px" }}>
-              <div className="form-group">
-                <label className="form-label">Email</label>
-                <input className="form-input" placeholder="e.g. amit@hotel.com" type="email"
-                  value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Role</label>
-                <select className="form-select" value={form.role} onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}>
-                  {Object.entries(ROLE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "14px" }}>
-              <div className="form-group">
-                <label className="form-label">Employee Code</label>
-                <input className="form-input" style={{ fontFamily: '"DM Mono",monospace' }} placeholder="e.g. EMP001"
-                  value={form.employee_code} onChange={(e) => setForm((p) => ({ ...p, employee_code: e.target.value }))} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Join Date</label>
-                <input className="form-input" type="date"
-                  value={form.join_date} onChange={(e) => setForm((p) => ({ ...p, join_date: e.target.value }))} />
-              </div>
-            </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-code">Employee code *</label>
+            <input id="st-code" className="form-input mono" value={form.employee_code} onChange={(e) => setF("employee_code", e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-role">Role *</label>
+            <select id="st-role" className="form-select" value={form.role} onChange={(e) => setF("role", e.target.value)}>
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-dept">Department</label>
+            <input id="st-dept" className="form-input" list="st-dept-list" value={form.department} onChange={(e) => setF("department", e.target.value)} />
+            <datalist id="st-dept-list">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-phone">Phone *</label>
+            <input id="st-phone" type="tel" className="form-input" value={form.phone} onChange={(e) => setF("phone", e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-email">Email</label>
+            <input id="st-email" type="email" className="form-input" value={form.email} onChange={(e) => setF("email", e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-doj">Date of joining *</label>
+            <input id="st-doj" type="date" className="form-input" value={form.date_of_joining} onChange={(e) => setF("date_of_joining", e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-dob">Date of birth</label>
+            <input id="st-dob" type="date" className="form-input" value={form.date_of_birth} onChange={(e) => setF("date_of_birth", e.target.value)} />
+          </div>
+          {canSalary && (
             <div className="form-group">
-              <label className="form-label">Address</label>
-              <input className="form-input" placeholder="City, State"
-                value={form.address} onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))} />
+              <label className="form-label" htmlFor="st-sal">Monthly salary (INR)</label>
+              <input id="st-sal" type="number" min="0" step="0.01" inputMode="decimal" className="form-input" value={form.salary} onChange={(e) => setF("salary", e.target.value)} />
             </div>
+          )}
+          <div className="form-group">
+            <label className="form-label" htmlFor="st-emg">Emergency contact</label>
+            <input id="st-emg" className="form-input" value={form.emergency_contact} onChange={(e) => setF("emergency_contact", e.target.value)} />
           </div>
-          <div className="modal-footer">
-            <button className="btn btn-secondary" onClick={() => setShowAdd(false)}>Cancel</button>
-            <button className="btn btn-primary" onClick={saveStaff} disabled={saving}>{saving ? "Saving..." : "Add Staff Member"}</button>
+          <div className="form-group" style={{ gridColumn: "1 / -1" }}>
+            <label className="form-label" htmlFor="st-addr">Address</label>
+            <input id="st-addr" className="form-input" value={form.address} onChange={(e) => setF("address", e.target.value)} />
           </div>
-        </Modal>
-      )}
+          <div className="form-group" style={{ gridColumn: "1 / -1" }}>
+            <label className="form-label" htmlFor="st-notes">Notes</label>
+            <textarea id="st-notes" className="form-textarea" value={form.notes} onChange={(e) => setF("notes", e.target.value)} />
+          </div>
+        </div>
+      </Modal>
 
-    </div>
+      <Modal
+        open={!!toggling}
+        onClose={() => setToggling(null)}
+        title={toggling?.is_active ? "Deactivate staff member" : "Activate staff member"}
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setToggling(null)}>Cancel</button>
+            <button className={"btn " + (toggling?.is_active ? "btn-danger" : "btn-primary")} onClick={confirmToggle}>
+              {toggling?.is_active ? "Deactivate" : "Activate"}
+            </button>
+          </>
+        }
+      >
+        <p style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.6 }}>
+          {toggling?.is_active
+            ? <><strong style={{ color: "var(--text-primary)" }}>{toggling?.full_name}</strong> will be hidden from attendance and active lists. Records are kept.</>
+            : <><strong style={{ color: "var(--text-primary)" }}>{toggling?.full_name}</strong> will be added back to attendance and active lists.</>}
+        </p>
+      </Modal>
+    </PageShell>
   )
 }
