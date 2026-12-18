@@ -42,7 +42,7 @@ export function ReservePanel({ cottage, initial }: Props) {
   }, [a, b, cottage.slug, guests]);
 
   return (
-    <aside className="h-fit rounded-3xl border border-line bg-paper p-5 shadow-sm lg:sticky lg:top-24" aria-label="Reserve this cottage">
+    <aside className="surface-light h-fit rounded-3xl border border-line bg-paper p-5 shadow-2xl lg:sticky lg:top-24" aria-label="Reserve this cottage">
       <p><span className="text-3xl font-semibold">{inr(cottage.price)}</span> <span className="text-muted">/ night + taxes</span></p>
       <div className="mt-4 min-h-[22rem]">
         {loading ? <div className="skeleton h-80 rounded-xl" aria-label="Loading availability" /> :

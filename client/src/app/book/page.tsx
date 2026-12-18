@@ -15,6 +15,7 @@ export default async function BookPage({ searchParams }: { searchParams: SP }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <h1 className="text-4xl font-semibold">Book {cottage.name}</h1>
+      <div className="surface-light mt-8 rounded-[2rem] bg-cream p-5 sm:p-8">
       <BookingFlow
         cottage={{ id: cottage.id, slug: cottage.slug, name: cottage.name, price: cottage.price_per_night, max: cottage.max_occupancy, image: cottage.images[0] }}
         gstRate={Number(hotel?.gst_rate ?? 12)}
@@ -22,6 +23,7 @@ export default async function BookPage({ searchParams }: { searchParams: SP }) {
         checkOutTime={hotel?.check_out_time?.slice(0, 5) ?? "11:00"}
         initial={{ in: sp.in, out: sp.out, adults: Number(sp.adults) || 2, children: Number(sp.children) || 0 }}
       />
+      </div>
     </div>
   );
 }

@@ -120,7 +120,7 @@ export function BookingFlow({ cottage, gstRate, checkInTime, checkOutTime, initi
   }
 
   return (
-    <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
       <div>
         <ol className="flex gap-2 text-sm" aria-label="Progress">
           {STEPS.map((s, i) => (

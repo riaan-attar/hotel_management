@@ -75,3 +75,29 @@ export async function getCottage(slug: string): Promise<Cottage | null> {
   const c = data as Cottage | null;
   return c ? withPhotos(c) : null;
 }
+
+export type GalleryPhoto = { src: string; alt: string };
+
+/** Every photo under public/gallery and public/cottages/<slug>, for the gallery page. */
+export function getGalleryPhotos(): GalleryPhoto[] {
+  const root = path.join(process.cwd(), "public");
+  const out: GalleryPhoto[] = [];
+  const isImg = (f: string) => /\.(jpe?g|png|webp|avif)$/i.test(f);
+  const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+  const read = (dir: string, urlBase: string, alt: (f: string) => string) => {
+    try {
+      fs.readdirSync(path.join(root, dir)).filter(isImg).sort(natural)
+        .forEach((f) => out.push({ src: `${urlBase}/${f}`, alt: alt(f) }));
+    } catch { /* folder may not exist yet */ }
+  };
+  read("gallery", "/gallery", () => "The property");
+  try {
+    fs.readdirSync(path.join(root, "cottages"), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name)).map((d) => d.name).sort(natural)
+      .forEach((slug) => {
+        const name = slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+        read(`cottages/${slug}`, `/cottages/${slug}`, () => name);
+      });
+  } catch { /* none yet */ }
+  return out;
+}
